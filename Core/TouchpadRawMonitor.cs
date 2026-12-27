@@ -69,11 +69,16 @@ internal sealed class TouchpadRawMonitor : IDisposable
     private Drawing.Point _prevCursor;
     private double _remX, _remY;
 
+    private int _holdTickDivider;
+    private HoldVisualState _lastVisualState = HoldVisualState.Hidden;
+    private Drawing.Point _lastVisualPos;
+
     public bool TouchpadDetected { get; private set; }
     public string TouchpadLabel { get; private set; } = "Touch your touchpad to connect";
 
     public event Action<string>? TouchpadConnected;
     public event Action? ToggleHotkeyPressed;
+    public event Action<HoldVisualState, Drawing.Point>? VisualStateChanged;
 
     public TouchpadRawMonitor(LiftClickSettings settings)
     {
@@ -109,12 +114,17 @@ internal sealed class TouchpadRawMonitor : IDisposable
         NativeMethods.RegisterHotKey(_window.Handle, 1, NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT, NativeMethods.VK_P);
 
         using var speedTimer = new System.Windows.Forms.Timer { Interval = 8 };
-        speedTimer.Tick += (_, _) => OnSpeedTick();
+        speedTimer.Tick += (_, _) => OnTimerTick();
         speedTimer.Start();
 
         Application.Run();
 
         speedTimer.Stop();
+        if (_engine.IsDraggingOrGrace)
+        {
+            _engine.CancelDrag();
+            NativeMethods.SendLeftUp();
+        }
         NativeMethods.UnregisterHotKey(_window.Handle, 1);
         _window.DestroyHandle();
         ClearDeviceCache();
@@ -125,64 +135,113 @@ internal sealed class TouchpadRawMonitor : IDisposable
         }
     }
 
-    private void OnSpeedTick()
+    private void OnTimerTick()
     {
         if (_stopRequested)
         {
+            if (_engine.IsDraggingOrGrace)
+            {
+                _engine.CancelDrag();
+                NativeMethods.SendLeftUp();
+            }
+            PublishVisualState(HoldVisualState.Hidden, default);
             Application.ExitThread();
             return;
         }
 
+        // 1) Pointer speed boost
         double mult = _settings.PointerSpeed;
         if (mult <= 1.01)
         {
             _hasPrevCursor = false;
             _remX = 0;
             _remY = 0;
+        }
+        else if (NativeMethods.GetCursorPos(out var pt))
+        {
+            var current = new Drawing.Point(pt.X, pt.Y);
+            if (!_hasPrevCursor)
+            {
+                _prevCursor = current;
+                _hasPrevCursor = true;
+            }
+            else
+            {
+                int dx = current.X - _prevCursor.X;
+                int dy = current.Y - _prevCursor.Y;
+
+                if (dx != 0 || dy != 0)
+                {
+                    if (Math.Abs(dx) > 220 || Math.Abs(dy) > 220)
+                    {
+                        _prevCursor = current;
+                        _remX = 0;
+                        _remY = 0;
+                    }
+                    else
+                    {
+                        double extraX = dx * (mult - 1.0) + _remX;
+                        double extraY = dy * (mult - 1.0) + _remY;
+                        int boostX = (int)Math.Truncate(extraX);
+                        int boostY = (int)Math.Truncate(extraY);
+                        _remX = extraX - boostX;
+                        _remY = extraY - boostY;
+
+                        if (boostX != 0 || boostY != 0)
+                        {
+                            var bounds = SystemInformation.VirtualScreen;
+                            int nx = Math.Clamp(current.X + boostX, bounds.Left, bounds.Right - 1);
+                            int ny = Math.Clamp(current.Y + boostY, bounds.Top, bounds.Bottom - 1);
+                            NativeMethods.SetCursorPos(nx, ny);
+                            _prevCursor = new Drawing.Point(nx, ny);
+                        }
+                        else
+                        {
+                            _prevCursor = current;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2) Hold-gestures timer (arm/expire pause windows, Esc cancel, drag safety)
+        var settings = _settings;
+        if (!settings.ReleaseToClickEnabled)
+        {
+            if (_engine.IsDraggingOrGrace)
+            {
+                ExecuteAction(_engine.CancelDrag(), default);
+            }
+            PublishVisualState(HoldVisualState.Hidden, default);
             return;
         }
 
-        if (!NativeMethods.GetCursorPos(out var pt)) return;
-        var current = new Drawing.Point(pt.X, pt.Y);
-
-        if (!_hasPrevCursor)
+        if (!_engine.NeedsTimerTick)
         {
-            _prevCursor = current;
-            _hasPrevCursor = true;
+            if (_lastVisualState != HoldVisualState.Hidden)
+                PublishVisualState(HoldVisualState.Hidden, default);
             return;
         }
 
-        int dx = current.X - _prevCursor.X;
-        int dy = current.Y - _prevCursor.Y;
-
-        if (dx == 0 && dy == 0) return;
-
-        if (Math.Abs(dx) > 220 || Math.Abs(dy) > 220)
+        if (_engine.IsDraggingOrGrace && NativeMethods.IsEscapeDown())
         {
-            _prevCursor = current;
-            _remX = 0;
-            _remY = 0;
+            ExecuteAction(_engine.CancelDrag(), default);
+            PublishVisualState(_engine.VisualState, default);
             return;
         }
 
-        double extraX = dx * (mult - 1.0) + _remX;
-        double extraY = dy * (mult - 1.0) + _remY;
-        int boostX = (int)Math.Truncate(extraX);
-        int boostY = (int)Math.Truncate(extraY);
-        _remX = extraX - boostX;
-        _remY = extraY - boostY;
+        if ((++_holdTickDivider & 1) != 0) return;
 
-        if (boostX != 0 || boostY != 0)
+        if (NativeMethods.GetCursorPos(out var holdPt))
         {
-            var bounds = SystemInformation.VirtualScreen;
-            int nx = Math.Clamp(current.X + boostX, bounds.Left, bounds.Right - 1);
-            int ny = Math.Clamp(current.Y + boostY, bounds.Top, bounds.Bottom - 1);
-            NativeMethods.SetCursorPos(nx, ny);
-            _prevCursor = new Drawing.Point(nx, ny);
-        }
-        else
-        {
-            _prevCursor = current;
+            var curPt = new Drawing.Point(holdPt.X, holdPt.Y);
+            var tickAction = _engine.Tick(
+                _clock.ElapsedMilliseconds,
+                curPt,
+                settings.HoldGesturesEnabled,
+                NativeMethods.IsResizeCursor());
+            ExecuteAction(tickAction, curPt);
+            PublishVisualState(_engine.VisualState, curPt);
         }
     }
 
@@ -274,14 +333,57 @@ internal sealed class TouchpadRawMonitor : IDisposable
             _settings.ReleaseToClickEnabled &&
             NativeMethods.GetCursorPos(out var cur))
         {
-            var decision = _engine.ProcessFrame(nowMs, frame.ActiveFingers, frame.AnyConfident, frame.PhysicalButtonDown, new Drawing.Point(cur.X, cur.Y));
-            if (decision.ShouldClick)
-            {
-                bool snapCursor = decision.X != cur.X || decision.Y != cur.Y;
+            var curPt = new Drawing.Point(cur.X, cur.Y);
+            var decision = _engine.ProcessFrame(
+                nowMs,
+                frame.ActiveFingers,
+                frame.AnyConfident,
+                frame.PhysicalButtonDown,
+                curPt,
+                _settings.HoldGesturesEnabled,
+                NativeMethods.IsResizeCursor());
+            ExecuteAction(decision, curPt);
+            PublishVisualState(_engine.VisualState, curPt);
+        }
+    }
+
+    private void ExecuteAction(ClickDecision decision, Drawing.Point currentCursor)
+    {
+        if (decision.Kind == LiftActionKind.None) return;
+
+        bool snapCursor = decision.X != currentCursor.X || decision.Y != currentCursor.Y;
+        switch (decision.Kind)
+        {
+            case LiftActionKind.SingleClick:
                 NativeMethods.SendLeftClickAt(decision.X, decision.Y, snapCursor);
                 _prevCursor = new Drawing.Point(decision.X, decision.Y);
-            }
+                break;
+            case LiftActionKind.DoubleClick:
+                NativeMethods.SendDoubleClickAt(decision.X, decision.Y, snapCursor);
+                _prevCursor = new Drawing.Point(decision.X, decision.Y);
+                break;
+            case LiftActionKind.StartDrag:
+                NativeMethods.SendLeftDownAt(decision.X, decision.Y, snapCursor);
+                _prevCursor = new Drawing.Point(decision.X, decision.Y);
+                break;
+            case LiftActionKind.EndDrag:
+                NativeMethods.SendLeftUp();
+                break;
         }
+    }
+
+    private void PublishVisualState(HoldVisualState state, Drawing.Point pt)
+    {
+        if (state == _lastVisualState &&
+            (state == HoldVisualState.Hidden ||
+             (Math.Abs(pt.X - _lastVisualPos.X) <= 1 && Math.Abs(pt.Y - _lastVisualPos.Y) <= 1)))
+        {
+            return;
+        }
+
+        _lastVisualState = state;
+        _lastVisualPos = pt;
+        VisualStateChanged?.Invoke(state, pt);
     }
 
     private DeviceInfo? GetOrCreateDevice(IntPtr hDevice)

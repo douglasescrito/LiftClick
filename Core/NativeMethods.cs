@@ -36,6 +36,19 @@ internal static class NativeMethods
     public const uint MOD_ALT = 0x0001;
     public const uint MOD_CONTROL = 0x0002;
     public const uint VK_P = 0x50;
+    public const int VK_ESCAPE = 0x1B;
+
+    public const int GWL_EXSTYLE = -20;
+    public const int WS_EX_TRANSPARENT = 0x00000020;
+    public const int WS_EX_TOOLWINDOW = 0x00000080;
+    public const int WS_EX_NOACTIVATE = 0x08000000;
+
+    public const uint CURSOR_SHOWING = 0x00000001;
+    public static readonly IntPtr IDC_SIZENWSE = new(32642);
+    public static readonly IntPtr IDC_SIZENESW = new(32643);
+    public static readonly IntPtr IDC_SIZEWE = new(32644);
+    public static readonly IntPtr IDC_SIZENS = new(32645);
+    public static readonly IntPtr IDC_SIZEALL = new(32646);
 
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
@@ -159,6 +172,15 @@ internal static class NativeMethods
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct CURSORINFO
+    {
+        public int cbSize;
+        public uint flags;
+        public IntPtr hCursor;
+        public POINT ptScreenPos;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct INPUT
     {
         public uint type;
@@ -218,6 +240,38 @@ internal static class NativeMethods
     [DllImport("dwmapi.dll", PreserveSig = true)]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
+    [DllImport("user32.dll")]
+    public static extern bool GetCursorInfo(ref CURSORINFO pci);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr LoadCursor(IntPtr hInstance, IntPtr lpCursorName);
+
+    [DllImport("user32.dll")]
+    public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
+
+    private static readonly IntPtr _resize1 = LoadCursor(IntPtr.Zero, IDC_SIZENWSE);
+    private static readonly IntPtr _resize2 = LoadCursor(IntPtr.Zero, IDC_SIZENESW);
+    private static readonly IntPtr _resize3 = LoadCursor(IntPtr.Zero, IDC_SIZEWE);
+    private static readonly IntPtr _resize4 = LoadCursor(IntPtr.Zero, IDC_SIZENS);
+    private static readonly IntPtr _resize5 = LoadCursor(IntPtr.Zero, IDC_SIZEALL);
+
+    public static bool IsResizeCursor()
+    {
+        var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
+        if (!GetCursorInfo(ref ci) || (ci.flags & CURSOR_SHOWING) == 0)
+            return false;
+        return ci.hCursor == _resize1 || ci.hCursor == _resize2 || ci.hCursor == _resize3 ||
+               ci.hCursor == _resize4 || ci.hCursor == _resize5;
+    }
+
+    public static bool IsEscapeDown() => (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+
     public static void EnableDarkTitleBar(IntPtr hwnd)
     {
         int useDark = 1;
@@ -239,5 +293,43 @@ internal static class NativeMethods
             mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP, dwExtraInfo = (UIntPtr)OurClickExtraInfo }
         };
         SendInput(2, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    public static void SendDoubleClickAt(int x, int y, bool snapCursor = true)
+    {
+        if (snapCursor) SetCursorPos(x, y);
+        var inputs = new INPUT[4];
+        inputs[0] = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN, dwExtraInfo = (UIntPtr)OurClickExtraInfo } };
+        inputs[1] = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP, dwExtraInfo = (UIntPtr)OurClickExtraInfo } };
+        inputs[2] = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN, dwExtraInfo = (UIntPtr)OurClickExtraInfo } };
+        inputs[3] = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP, dwExtraInfo = (UIntPtr)OurClickExtraInfo } };
+        SendInput(4, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    public static void SendLeftDownAt(int x, int y, bool snapCursor = true)
+    {
+        if (snapCursor) SetCursorPos(x, y);
+        var inputs = new[]
+        {
+            new INPUT
+            {
+                type = INPUT_MOUSE,
+                mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN, dwExtraInfo = (UIntPtr)OurClickExtraInfo }
+            }
+        };
+        SendInput(1, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    public static void SendLeftUp()
+    {
+        var inputs = new[]
+        {
+            new INPUT
+            {
+                type = INPUT_MOUSE,
+                mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP, dwExtraInfo = (UIntPtr)OurClickExtraInfo }
+            }
+        };
+        SendInput(1, inputs, Marshal.SizeOf<INPUT>());
     }
 }

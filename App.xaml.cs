@@ -21,6 +21,7 @@ public partial class App : System.Windows.Application
     private LiftClickSettings _settings = new();
     private TouchpadRawMonitor? _monitor;
     private MainWindow? _mainWindow;
+    private HoldIndicatorWindow? _holdIndicator;
     private Forms.NotifyIcon? _trayIcon;
     private Forms.ToolStripMenuItem? _trayToggleItem;
 
@@ -53,8 +54,17 @@ public partial class App : System.Windows.Application
         _wakeListener.Start();
 
         _settings = LiftClickSettings.Load();
+        try { _holdIndicator = new HoldIndicatorWindow(); } catch { }
+
         _monitor = new TouchpadRawMonitor(_settings);
         _monitor.ToggleHotkeyPressed += () => Dispatcher.BeginInvoke(ToggleEnabled);
+        _monitor.VisualStateChanged += (state, pt) =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                try { _holdIndicator?.UpdateState(state, pt); } catch { }
+            });
+        };
 
         _mainWindow = new MainWindow(_settings, _monitor);
         _mainWindow.SettingsChanged += OnSettingsChanged;
@@ -143,6 +153,7 @@ public partial class App : System.Windows.Application
             _trayIcon.Dispose();
         }
         _monitor?.Dispose();
+        try { _holdIndicator?.Close(); } catch { }
         _mainWindow?.ForceClose();
         _wakeEvent?.Dispose();
         _singleInstanceMutex?.Dispose();

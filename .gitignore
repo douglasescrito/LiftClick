@@ -5,6 +5,8 @@ dist/
 publish/
 publish_tmp/
 TestResults/
+msix/staging/
+msix/out/
 
 # Visual Studio / IDEs
 .vs/

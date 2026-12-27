@@ -206,7 +206,25 @@
             </Grid>
         </Border>
 
-        <!-- Card 2: Pointer Speed -->
+        <!-- Card 2: Hold Gestures (1-finger pause windows) -->
+        <Border Style="{StaticResource CardStyle}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="Hold Gestures" FontSize="15" FontWeight="SemiBold" Foreground="#F0F6FC"/>
+                    <TextBlock Text="Pause briefly: lift to double-click, pull to drag, rest to cancel"
+                               FontSize="12" Foreground="#8B949E" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <CheckBox x:Name="HoldToggle" Grid.Column="1" VerticalAlignment="Center"
+                          Style="{StaticResource ToggleSwitchStyle}"
+                          Checked="HoldToggle_Changed" Unchecked="HoldToggle_Changed"/>
+            </Grid>
+        </Border>
+
+        <!-- Card 3: Pointer Speed -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
             <StackPanel>
                 <Grid Margin="0,0,0,10">

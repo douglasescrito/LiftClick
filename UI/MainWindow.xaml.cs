@@ -73,6 +73,7 @@ public partial class MainWindow : Window
     {
         _loading = true;
         ReleaseToggle.IsChecked = _settings.ReleaseToClickEnabled;
+        HoldToggle.IsChecked = _settings.HoldGesturesEnabled;
         SpeedSlider.Value = Math.Clamp(_settings.PointerSpeed, 1.0, 3.0);
         UpdateVisuals();
         _loading = false;
@@ -117,6 +118,13 @@ public partial class MainWindow : Window
         if (_loading || _settings is null) return;
         _settings.ReleaseToClickEnabled = ReleaseToggle.IsChecked == true;
         UpdateVisuals();
+        SettingsChanged?.Invoke(_settings);
+    }
+
+    private void HoldToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _settings is null) return;
+        _settings.HoldGesturesEnabled = HoldToggle.IsChecked == true;
         SettingsChanged?.Invoke(_settings);
     }
 

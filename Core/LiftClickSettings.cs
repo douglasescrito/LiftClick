@@ -7,6 +7,9 @@ public sealed class LiftClickSettings
 {
     public bool ReleaseToClickEnabled { get; set; } = true;
 
+    /// <summary>1-finger pause-with-windows: brief pause + lift = double-click, pause + pull = drag, rest = cancel.</summary>
+    public bool HoldGesturesEnabled { get; set; } = true;
+
     /// <summary>1.0 = Windows default | up to 3.0 = 3.0x pointer speed.</summary>
     public double PointerSpeed { get; set; } = 1.0;
 
