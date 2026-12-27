@@ -1,0 +1,21 @@
+# Build outputs
+bin/
+obj/
+dist/
+publish/
+
+# Visual Studio / IDEs
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local shortcuts, logs & OS files
+*.lnk
+*.log
+Thumbs.db
+Desktop.ini
+.DS_Store
