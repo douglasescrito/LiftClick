@@ -65,37 +65,41 @@ public partial class App : System.Windows.Application
 
     private void SetupTrayIcon()
     {
-        Icon? appIcon = null;
         try
         {
-            string exePath = Environment.ProcessPath ?? "";
-            if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
-                appIcon = Icon.ExtractAssociatedIcon(exePath);
+            Icon? appIcon = null;
+            try
+            {
+                string exePath = Environment.ProcessPath ?? "";
+                if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+                    appIcon = Icon.ExtractAssociatedIcon(exePath);
+            }
+            catch { }
+
+            _trayIcon = new Forms.NotifyIcon
+            {
+                Icon = appIcon ?? SystemIcons.Application,
+                Visible = true,
+                Text = BuildTooltip()
+            };
+
+            var menu = new Forms.ContextMenuStrip();
+            menu.Items.Add("Open LiftClick", null, (_, _) => ShowMainWindow());
+
+            _trayToggleItem = new Forms.ToolStripMenuItem("Release to Click (Ctrl+Alt+P)")
+            {
+                Checked = _settings.ReleaseToClickEnabled
+            };
+            _trayToggleItem.Click += (_, _) => ToggleEnabled();
+            menu.Items.Add(_trayToggleItem);
+
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("Quit", null, (_, _) => ExitApp());
+
+            _trayIcon.ContextMenuStrip = menu;
+            _trayIcon.DoubleClick += (_, _) => ShowMainWindow();
         }
         catch { }
-
-        _trayIcon = new Forms.NotifyIcon
-        {
-            Icon = appIcon ?? SystemIcons.Application,
-            Visible = true,
-            Text = BuildTooltip()
-        };
-
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open LiftClick", null, (_, _) => ShowMainWindow());
-
-        _trayToggleItem = new Forms.ToolStripMenuItem("Release to Click (Ctrl+Alt+P)")
-        {
-            Checked = _settings.ReleaseToClickEnabled
-        };
-        _trayToggleItem.Click += (_, _) => ToggleEnabled();
-        menu.Items.Add(_trayToggleItem);
-
-        menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Quit", null, (_, _) => ExitApp());
-
-        _trayIcon.ContextMenuStrip = menu;
-        _trayIcon.DoubleClick += (_, _) => ShowMainWindow();
     }
 
     private string BuildTooltip() =>

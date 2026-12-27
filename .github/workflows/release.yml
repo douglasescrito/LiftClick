@@ -12,7 +12,8 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  build-and-test:
+    name: Build & Unit Tests
     runs-on: windows-latest
 
     steps:
@@ -23,6 +24,11 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+
+      - name: Run automated unit tests (Parallel + Hybrid touchpad & engine)
+        shell: pwsh
+        run: |
+          dotnet test tests/LiftClick.Tests/LiftClick.Tests.csproj -c Release --verbosity normal
 
       - name: Publish self-contained single-file executable
         shell: pwsh
@@ -59,11 +65,104 @@ jobs:
             LiftClick-win-x64.zip
             SHA256SUMS.txt
 
+  verify-clean-windows:
+    name: Clean Windows Smoke Test (No .NET SDK)
+    needs: build-and-test
+    runs-on: windows-latest
+
+    steps:
+      - name: Download packaged release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: LiftClick-win-x64
+          path: clean-test
+
+      - name: Verify SHA-256 checksums and launch standalone LiftClick.exe
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "Clean runner OS: $($os.Caption) | Version $($os.Version) | Build $($os.BuildNumber)"
+
+          $sums = @{}
+          foreach ($line in Get-Content clean-test\SHA256SUMS.txt) {
+              if ($line -match '^([0-9a-fA-F]{64})\s+(.+)$') {
+                  $sums[$Matches[2].Trim()] = $Matches[1].ToLower()
+              }
+          }
+
+          $actualZipHash = (Get-FileHash clean-test\LiftClick-win-x64.zip -Algorithm SHA256).Hash.ToLower()
+          if ($actualZipHash -ne $sums['LiftClick-win-x64.zip']) {
+              throw "ZIP SHA-256 mismatch! Expected $($sums['LiftClick-win-x64.zip']), got $actualZipHash"
+          }
+          Write-Host "ZIP SHA-256 verified: $actualZipHash"
+
+          Expand-Archive -Path clean-test\LiftClick-win-x64.zip -DestinationPath clean-test\extracted -Force
+          $exePath = (Resolve-Path clean-test\extracted\LiftClick.exe).Path
+
+          $actualExeHash = (Get-FileHash $exePath -Algorithm SHA256).Hash.ToLower()
+          if ($actualExeHash -ne $sums['LiftClick.exe']) {
+              throw "EXE SHA-256 mismatch! Expected $($sums['LiftClick.exe']), got $actualExeHash"
+          }
+          Write-Host "EXE SHA-256 verified: $actualExeHash"
+
+          # Launch LiftClick.exe in an isolated environment with DOTNET_ROOT cleared and dotnet removed from PATH
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $exePath
+          $psi.WorkingDirectory = (Split-Path $exePath)
+          $psi.UseShellExecute = $false
+          $psi.Environment["DOTNET_ROOT"] = ""
+          $psi.Environment["DOTNET_MULTILEVEL_LOOKUP"] = "0"
+          $psi.Environment["PATH"] = "C:\Windows\System32;C:\Windows;C:\Windows\System32\Wbem"
+
+          $startTime = Get-Date
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          Write-Host "Launched LiftClick.exe (PID $($proc.Id)) in isolated environment (no dotnet on PATH)"
+
+          Start-Sleep -Seconds 6
+          $proc.Refresh()
+
+          if ($proc.HasExited) {
+              $events = Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2; StartTime=$startTime.AddSeconds(-5)} -ErrorAction SilentlyContinue |
+                  Where-Object { $_.Message -match 'LiftClick' }
+              foreach ($ev in $events) { Write-Host $ev.Message }
+              throw "LiftClick.exe exited prematurely with code $($proc.ExitCode)!"
+          }
+
+          $ramMb = [math]::Round($proc.WorkingSet64 / 1MB, 1)
+          Write-Host "Smoke test PASSED: Process alive after 6s | Responding=$($proc.Responding) | MainWindowTitle='$($proc.MainWindowTitle)' | RAM=${ramMb} MB"
+
+          if (-not $proc.Responding) {
+              throw "LiftClick.exe was not responding!"
+          }
+
+          $proc.Kill()
+          $proc.WaitForExit(5000) | Out-Null
+
+          $crashes = Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2; StartTime=$startTime.AddSeconds(-2)} -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match 'LiftClick' }
+          if ($crashes) {
+              foreach ($c in $crashes) { Write-Host $c.Message }
+              throw "Application crash event detected for LiftClick!"
+          }
+          Write-Host "Zero crash events in Windows Application Event Log."
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [ build-and-test, verify-clean-windows ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download verified release artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: LiftClick-win-x64
+          path: release-files
+
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: |
-            LiftClick-win-x64.zip
-            SHA256SUMS.txt
+            release-files/LiftClick-win-x64.zip
+            release-files/SHA256SUMS.txt

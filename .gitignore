@@ -3,6 +3,8 @@ bin/
 obj/
 dist/
 publish/
+publish_tmp/
+TestResults/
 
 # Visual Studio / IDEs
 .vs/

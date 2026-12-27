@@ -14,6 +14,7 @@ internal sealed class TouchpadRawMonitor : IDisposable
 {
     private sealed class DeviceInfo : IDisposable
     {
+        public bool IsIgnored;
         public IntPtr PreparsedData;
         public ushort[] FingerCollections = Array.Empty<ushort>();
         public bool HasConfidenceCap;
@@ -53,6 +54,7 @@ internal sealed class TouchpadRawMonitor : IDisposable
     }
 
     private readonly LiftClickEngine _engine = new();
+    private readonly TouchpadFrameAssembler _assembler = new();
     private readonly Dictionary<IntPtr, DeviceInfo> _devices = new();
     private readonly Thread _thread;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -62,10 +64,6 @@ internal sealed class TouchpadRawMonitor : IDisposable
     private IntPtr _rawBuffer;
     private uint _rawBufferSize;
     private HiddenWindow? _window;
-
-    private int _remainingContacts;
-    private int _frameTips;
-    private bool _frameAnyConfident;
 
     private bool _hasPrevCursor;
     private Drawing.Point _prevCursor;
@@ -209,7 +207,7 @@ internal sealed class TouchpadRawMonitor : IDisposable
         if (header.dwType != NativeMethods.RIM_TYPEHID) return;
 
         var dev = GetOrCreateDevice(header.hDevice);
-        if (dev is null || dev.FingerCollections.Length == 0) return;
+        if (dev is null || dev.IsIgnored || dev.FingerCollections.Length == 0) return;
 
         if (!TouchpadDetected)
         {
@@ -233,11 +231,10 @@ internal sealed class TouchpadRawMonitor : IDisposable
 
     private void ParseReport(DeviceInfo dev, IntPtr reportPtr, uint reportLen, long nowMs)
     {
-        if (NativeMethods.HidP_GetUsageValue(0, NativeMethods.HID_USAGE_PAGE_DIGITIZER, 0, NativeMethods.HID_USAGE_DIGITIZER_CONTACT_COUNT, out uint contactCount, dev.PreparsedData, reportPtr, reportLen) == NativeMethods.HIDP_STATUS_SUCCESS && contactCount > 0)
+        int contactCount = 0;
+        if (NativeMethods.HidP_GetUsageValue(0, NativeMethods.HID_USAGE_PAGE_DIGITIZER, 0, NativeMethods.HID_USAGE_DIGITIZER_CONTACT_COUNT, out uint rawContactCount, dev.PreparsedData, reportPtr, reportLen) == NativeMethods.HIDP_STATUS_SUCCESS)
         {
-            _remainingContacts = (int)contactCount;
-            _frameTips = 0;
-            _frameAnyConfident = false;
+            contactCount = (int)rawContactCount;
         }
 
         ushort[] btnBuf = new ushort[8];
@@ -246,48 +243,43 @@ internal sealed class TouchpadRawMonitor : IDisposable
         if (NativeMethods.HidP_GetUsages(0, NativeMethods.HID_USAGE_PAGE_BUTTON, 0, btnBuf, ref btnLen, dev.PreparsedData, reportPtr, reportLen) == NativeMethods.HIDP_STATUS_SUCCESS)
         {
             for (int i = 0; i < btnLen; i++)
-                if (btnBuf[i] == NativeMethods.HID_USAGE_BUTTON_1) { physBtn = true; break; }
+                if (btnBuf[i] >= 1 && btnBuf[i] <= 3) { physBtn = true; break; }
         }
+
+        if (!_assembler.BeginPacket(contactCount, physBtn))
+            return;
 
         ushort[] usageBuf = new ushort[16];
         foreach (ushort col in dev.FingerCollections)
         {
-            uint uLen = (uint)usageBuf.Length;
-            if (NativeMethods.HidP_GetUsages(0, NativeMethods.HID_USAGE_PAGE_DIGITIZER, col, usageBuf, ref uLen, dev.PreparsedData, reportPtr, reportLen) != NativeMethods.HIDP_STATUS_SUCCESS)
-                continue;
+            if (!_assembler.HasPendingContacts)
+                break;
 
+            uint uLen = (uint)usageBuf.Length;
             bool tip = false;
             bool conf = false;
-            for (int i = 0; i < uLen; i++)
+            if (NativeMethods.HidP_GetUsages(0, NativeMethods.HID_USAGE_PAGE_DIGITIZER, col, usageBuf, ref uLen, dev.PreparsedData, reportPtr, reportLen) == NativeMethods.HIDP_STATUS_SUCCESS)
             {
-                if (usageBuf[i] == NativeMethods.HID_USAGE_DIGITIZER_TIP_SWITCH) tip = true;
-                else if (usageBuf[i] == NativeMethods.HID_USAGE_DIGITIZER_CONFIDENCE) conf = true;
+                for (int i = 0; i < uLen; i++)
+                {
+                    if (usageBuf[i] == NativeMethods.HID_USAGE_DIGITIZER_TIP_SWITCH) tip = true;
+                    else if (usageBuf[i] == NativeMethods.HID_USAGE_DIGITIZER_CONFIDENCE) conf = true;
+                }
             }
 
-            if (tip)
-            {
-                _frameTips++;
-                if (conf) _frameAnyConfident = true;
-            }
-            if (_remainingContacts > 0) _remainingContacts--;
+            _assembler.AddContact(tip, conf);
         }
 
-        if (_remainingContacts <= 0)
+        if (_assembler.TryCompleteFrame(dev.HasConfidenceCap, out var frame) &&
+            _settings.ReleaseToClickEnabled &&
+            NativeMethods.GetCursorPos(out var cur))
         {
-            int fingers = _frameTips;
-            bool anyConfident = !dev.HasConfidenceCap || _frameAnyConfident;
-            _frameTips = 0;
-            _frameAnyConfident = false;
-
-            if (_settings.ReleaseToClickEnabled && NativeMethods.GetCursorPos(out var cur))
+            var decision = _engine.ProcessFrame(nowMs, frame.ActiveFingers, frame.AnyConfident, frame.PhysicalButtonDown, new Drawing.Point(cur.X, cur.Y));
+            if (decision.ShouldClick)
             {
-                var decision = _engine.ProcessFrame(nowMs, fingers, anyConfident, physBtn, new Drawing.Point(cur.X, cur.Y));
-                if (decision.ShouldClick)
-                {
-                    bool snapCursor = decision.X != cur.X || decision.Y != cur.Y;
-                    NativeMethods.SendLeftClickAt(decision.X, decision.Y, snapCursor);
-                    _prevCursor = new Drawing.Point(decision.X, decision.Y);
-                }
+                bool snapCursor = decision.X != cur.X || decision.Y != cur.Y;
+                NativeMethods.SendLeftClickAt(decision.X, decision.Y, snapCursor);
+                _prevCursor = new Drawing.Point(decision.X, decision.Y);
             }
         }
     }
@@ -312,7 +304,9 @@ internal sealed class TouchpadRawMonitor : IDisposable
             caps.Usage != NativeMethods.HID_USAGE_DIGITIZER_TOUCH_PAD)
         {
             Marshal.FreeHGlobal(pp);
-            return null;
+            var ignored = new DeviceInfo { IsIgnored = true };
+            _devices[hDevice] = ignored;
+            return ignored;
         }
 
         ushort valLen = caps.NumberInputValueCaps;
@@ -368,6 +362,7 @@ internal sealed class TouchpadRawMonitor : IDisposable
     {
         foreach (var d in _devices.Values) d.Dispose();
         _devices.Clear();
+        _assembler.Reset();
     }
 
     public void Dispose()

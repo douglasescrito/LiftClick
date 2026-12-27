@@ -3,6 +3,7 @@
 **Glide, lift, click.** Instant `0 ms` release-to-click and smooth pointer speed for Windows 11 Precision Touchpads.
 
 [![Windows 11](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D4?style=flat-square&logo=windows)](https://github.com/douglasescrito/LiftClick/releases/latest)
+[![Build & Verify](https://github.com/douglasescrito/LiftClick/actions/workflows/release.yml/badge.svg)](https://github.com/douglasescrito/LiftClick/actions/workflows/release.yml)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet)](https://dotnet.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-34D399?style=flat-square)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/douglasescrito/LiftClick?style=flat-square&color=38BDF8)](https://github.com/douglasescrito/LiftClick/releases/latest)
@@ -25,13 +26,14 @@ Most laptop touchpads make you glide to a target, stop, and then tap separately 
 
 1. Download **`LiftClick-win-x64.zip`** from the [latest Release](https://github.com/douglasescrito/LiftClick/releases/latest) (and optionally verify it against `SHA256SUMS.txt`).
 2. Extract and run **`LiftClick.exe`** — no installation or .NET runtime required.
+   > **Note about Windows SmartScreen:** Because `LiftClick.exe` is an open-source release without a paid EV code-signing certificate, Windows may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway** (you can verify the file hash against `SHA256SUMS.txt` from the GitHub Actions release build).
 3. *(Recommended)* Open **Windows Settings → Bluetooth & devices → Touchpad → Taps** and turn off **"Tap with a single finger to single-click"** to avoid duplicate clicks.
 4. Use **`Ctrl + Alt + P`** anywhere to pause or resume instantly. Closing the window keeps LiftClick running quietly in the system tray.
 
 ## Requirements
 
 - **Windows 10 or Windows 11 (64-bit)**
-- A **Windows Precision Touchpad** (HID Digitizer / Touch Pad)
+- A **Windows Precision Touchpad** (supports both **Parallel** and **Hybrid multi-packet** HID touchpads — Synaptics, ELAN, PixArt, Surface, Dell, Lenovo, HP)
 
 ## Build from Source
 
