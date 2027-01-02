@@ -4,6 +4,9 @@ namespace LiftClick.Core;
 
 internal static class NativeMethods
 {
+    [DllImport("user32.dll")]
+    public static extern nint SetThreadDpiAwarenessContext(nint value);
+
     public const int WM_INPUT = 0x00FF;
     public const int WM_INPUT_DEVICE_CHANGE = 0x00FE;
     public const int WM_HOTKEY = 0x0312;
@@ -255,6 +258,9 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
 
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
     private static readonly IntPtr _resize1 = LoadCursor(IntPtr.Zero, IDC_SIZENWSE);
     private static readonly IntPtr _resize2 = LoadCursor(IntPtr.Zero, IDC_SIZENESW);
     private static readonly IntPtr _resize3 = LoadCursor(IntPtr.Zero, IDC_SIZEWE);
@@ -278,37 +284,27 @@ internal static class NativeMethods
         _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
     }
 
-    public static void SendLeftClickAt(int x, int y, bool snapCursor = true)
+    [DllImport("user32.dll")]
+    internal static extern nint WindowFromPhysicalPoint(POINT point);
+
+    // A release sends button transitions only. No MOVE or ABSOLUTE flags,
+    // no historical coordinates and no SetCursorPos in the click path.
+    internal static INPUT[] ClickInputs() =>
+    [
+        new() { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN, dwExtraInfo = (UIntPtr)OurClickExtraInfo } },
+        new() { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP, dwExtraInfo = (UIntPtr)OurClickExtraInfo } }
+    ];
+    private static readonly INPUT[] LeftClick = ClickInputs();
+
+    public static bool SendLeftClick()
     {
-        if (snapCursor) SetCursorPos(x, y);
-        var inputs = new INPUT[2];
-        inputs[0] = new INPUT
-        {
-            type = INPUT_MOUSE,
-            mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN, dwExtraInfo = (UIntPtr)OurClickExtraInfo }
-        };
-        inputs[1] = new INPUT
-        {
-            type = INPUT_MOUSE,
-            mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP, dwExtraInfo = (UIntPtr)OurClickExtraInfo }
-        };
-        SendInput(2, inputs, Marshal.SizeOf<INPUT>());
+        uint sent = SendInput(2, LeftClick, Marshal.SizeOf<INPUT>());
+        if (sent == 1) SendLeftUp();
+        return sent == 2;
     }
 
-    public static void SendDoubleClickAt(int x, int y, bool snapCursor = true)
+    public static bool SendLeftDown()
     {
-        if (snapCursor) SetCursorPos(x, y);
-        var inputs = new INPUT[4];
-        inputs[0] = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN, dwExtraInfo = (UIntPtr)OurClickExtraInfo } };
-        inputs[1] = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP, dwExtraInfo = (UIntPtr)OurClickExtraInfo } };
-        inputs[2] = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN, dwExtraInfo = (UIntPtr)OurClickExtraInfo } };
-        inputs[3] = new INPUT { type = INPUT_MOUSE, mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTUP, dwExtraInfo = (UIntPtr)OurClickExtraInfo } };
-        SendInput(4, inputs, Marshal.SizeOf<INPUT>());
-    }
-
-    public static void SendLeftDownAt(int x, int y, bool snapCursor = true)
-    {
-        if (snapCursor) SetCursorPos(x, y);
         var inputs = new[]
         {
             new INPUT
@@ -317,7 +313,7 @@ internal static class NativeMethods
                 mi = new MOUSEINPUT { dwFlags = MOUSEEVENTF_LEFTDOWN, dwExtraInfo = (UIntPtr)OurClickExtraInfo }
             }
         };
-        SendInput(1, inputs, Marshal.SizeOf<INPUT>());
+        return SendInput(1, inputs, Marshal.SizeOf<INPUT>()) == 1;
     }
 
     public static void SendLeftUp()

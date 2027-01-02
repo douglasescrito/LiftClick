@@ -1,6 +1,6 @@
 # Privacy Policy — LiftClick
 
-**Last updated:** December 27, 2026
+**Last updated** December 28, 2026
 
 **LiftClick** is designed to run completely offline on your Windows PC.
 
@@ -12,9 +12,11 @@
 ## Touchpad & Pointer Processing
 - All Precision Touchpad input is processed **strictly in memory** via Windows Raw Input HID solely to perform your configured release-to-click, hold gesture, and pointer speed actions.
 - LiftClick does not record, log, or persist cursor paths, clicks, or keystrokes.
+- When adaptive precision is in use, LiftClick uses Windows UI Automation to check the type, size, position and availability of nearby controls. It requests no text or field values. The results are used briefly in memory to adjust speed. If a control cannot be identified, the adjustment uses movement speed alone.
+- LiftClick checks a local Windows session signal to avoid applying extra pointer speed twice when MyTools is also running. The signal carries no settings, cursor coordinates or personal data.
 
 ## Local Settings
-- LiftClick stores only your app preferences (`ReleaseToClickEnabled`, `HoldGesturesEnabled`, and `PointerSpeed`) locally in `%LOCALAPPDATA%\LiftClick\settings.json`.
+- LiftClick stores only your app preferences (`ReleaseToClickEnabled`, `HoldGesturesEnabled`, `PointerSpeed` and `AdaptivePrecision`) locally in `%LOCALAPPDATA%\LiftClick\settings.json`.
 - You can remove them at any time by deleting that file or uninstalling LiftClick.
 
 ## Contact

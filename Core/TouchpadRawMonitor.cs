@@ -53,7 +53,8 @@ internal sealed class TouchpadRawMonitor : IDisposable
         }
     }
 
-    private readonly LiftClickEngine _engine = new();
+    private LiftClickEngine _engine = new();
+    private readonly LiftActions _actions;
     private readonly TouchpadFrameAssembler _assembler = new();
     private readonly Dictionary<IntPtr, DeviceInfo> _devices = new();
     private readonly Thread _thread;
@@ -65,11 +66,18 @@ internal sealed class TouchpadRawMonitor : IDisposable
     private uint _rawBufferSize;
     private HiddenWindow? _window;
 
-    private bool _hasPrevCursor;
-    private Drawing.Point _prevCursor;
-    private double _remX, _remY;
+    private readonly WindowsPointer _pointer = new();
+    private readonly PointerSpeed _speed;
+    private long _suppressSpeedUntil;
+    internal bool SpeedManagedByMyTools => _speed.ManagedByMyTools;
+    internal event Action<bool>? SpeedOwnerChanged
+    {
+        add => _speed.OwnerChanged += value;
+        remove => _speed.OwnerChanged -= value;
+    }
 
-    private int _holdTickDivider;
+    private double _nextMotionMs, _nextGestureMs;
+    private bool _hadFinger, _wasEnabled;
     private HoldVisualState _lastVisualState = HoldVisualState.Hidden;
     private Drawing.Point _lastVisualPos;
 
@@ -83,6 +91,9 @@ internal sealed class TouchpadRawMonitor : IDisposable
     public TouchpadRawMonitor(LiftClickSettings settings)
     {
         _settings = settings.Clone();
+        _speed = new PointerSpeed(_pointer);
+        _actions = new LiftActions(_pointer, new WindowsLiftOutput());
+        _wasEnabled = settings.ReleaseToClickEnabled;
         _thread = new Thread(ThreadMain)
         {
             IsBackground = true,
@@ -96,6 +107,9 @@ internal sealed class TouchpadRawMonitor : IDisposable
 
     private void ThreadMain()
     {
+        // UI Automation and pointer positions must use the same physical pixels on mixed-DPI monitors.
+        NativeMethods.SetThreadDpiAwarenessContext((nint)(-4)); // Per-monitor v2, input thread only.
+        using var pointer = _pointer;
         _window = new HiddenWindow(this);
         _window.CreateHandle(new CreateParams { Caption = "LiftClickRawInputHost" });
 
@@ -113,13 +127,36 @@ internal sealed class TouchpadRawMonitor : IDisposable
         NativeMethods.RegisterRawInputDevices(devices, (uint)devices.Length, (uint)Marshal.SizeOf<NativeMethods.RAWINPUTDEVICE>());
         NativeMethods.RegisterHotKey(_window.Handle, 1, NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT, NativeMethods.VK_P);
 
-        using var speedTimer = new System.Windows.Forms.Timer { Interval = 8 };
-        speedTimer.Tick += (_, _) => OnTimerTick();
-        speedTimer.Start();
-
-        Application.Run();
-
-        speedTimer.Stop();
+        using var pump = new InputMessagePump();
+        while (!_stopRequested && pump.DispatchPending() && !_stopRequested)
+        {
+            var settings = _settings;
+            double now = _clock.Elapsed.TotalMilliseconds;
+            if (_wasEnabled && !settings.ReleaseToClickEnabled)
+            {
+                _actions.CancelSecondClick();
+                if (_engine.IsDraggingOrGrace) ExecuteAction(_engine.CancelDrag(), default);
+                _engine = new LiftClickEngine();
+                PublishVisualState(HoldVisualState.Hidden, default);
+            }
+            _wasEnabled = settings.ReleaseToClickEnabled;
+            if (settings.ReleaseToClickEnabled) _actions.CompleteIfDue(now);
+            if (now >= _nextMotionMs)
+            {
+                _speed.Tick(settings, now, _engine.IsDraggingOrGrace || now < _suppressSpeedUntil);
+                bool moving = _hadFinger || now - _speed.LastMoveMs <= 450;
+                bool boost = settings.PointerSpeed > 1.01 && !_speed.ManagedByMyTools;
+                _nextMotionMs = now + (boost && moving ? 8 : 60);
+            }
+            if (settings.ReleaseToClickEnabled && _engine.NeedsTimerTick && now >= _nextGestureMs)
+            {
+                TickHold(settings);
+                _nextGestureMs = now + 16;
+            }
+            double due = Math.Min(_nextMotionMs, _actions.NextClickMs);
+            if (settings.ReleaseToClickEnabled && _engine.NeedsTimerTick) due = Math.Min(due, _nextGestureMs);
+            pump.Wait(due - _clock.Elapsed.TotalMilliseconds);
+        }
         if (_engine.IsDraggingOrGrace)
         {
             _engine.CancelDrag();
@@ -135,102 +172,14 @@ internal sealed class TouchpadRawMonitor : IDisposable
         }
     }
 
-    private void OnTimerTick()
+    private void TickHold(LiftClickSettings settings)
     {
-        if (_stopRequested)
-        {
-            if (_engine.IsDraggingOrGrace)
-            {
-                _engine.CancelDrag();
-                NativeMethods.SendLeftUp();
-            }
-            PublishVisualState(HoldVisualState.Hidden, default);
-            Application.ExitThread();
-            return;
-        }
-
-        // 1) Pointer speed boost
-        double mult = _settings.PointerSpeed;
-        if (mult <= 1.01)
-        {
-            _hasPrevCursor = false;
-            _remX = 0;
-            _remY = 0;
-        }
-        else if (NativeMethods.GetCursorPos(out var pt))
-        {
-            var current = new Drawing.Point(pt.X, pt.Y);
-            if (!_hasPrevCursor)
-            {
-                _prevCursor = current;
-                _hasPrevCursor = true;
-            }
-            else
-            {
-                int dx = current.X - _prevCursor.X;
-                int dy = current.Y - _prevCursor.Y;
-
-                if (dx != 0 || dy != 0)
-                {
-                    if (Math.Abs(dx) > 220 || Math.Abs(dy) > 220)
-                    {
-                        _prevCursor = current;
-                        _remX = 0;
-                        _remY = 0;
-                    }
-                    else
-                    {
-                        double extraX = dx * (mult - 1.0) + _remX;
-                        double extraY = dy * (mult - 1.0) + _remY;
-                        int boostX = (int)Math.Truncate(extraX);
-                        int boostY = (int)Math.Truncate(extraY);
-                        _remX = extraX - boostX;
-                        _remY = extraY - boostY;
-
-                        if (boostX != 0 || boostY != 0)
-                        {
-                            var bounds = SystemInformation.VirtualScreen;
-                            int nx = Math.Clamp(current.X + boostX, bounds.Left, bounds.Right - 1);
-                            int ny = Math.Clamp(current.Y + boostY, bounds.Top, bounds.Bottom - 1);
-                            NativeMethods.SetCursorPos(nx, ny);
-                            _prevCursor = new Drawing.Point(nx, ny);
-                        }
-                        else
-                        {
-                            _prevCursor = current;
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2) Hold-gestures timer (arm/expire pause windows, Esc cancel, drag safety)
-        var settings = _settings;
-        if (!settings.ReleaseToClickEnabled)
-        {
-            if (_engine.IsDraggingOrGrace)
-            {
-                ExecuteAction(_engine.CancelDrag(), default);
-            }
-            PublishVisualState(HoldVisualState.Hidden, default);
-            return;
-        }
-
-        if (!_engine.NeedsTimerTick)
-        {
-            if (_lastVisualState != HoldVisualState.Hidden)
-                PublishVisualState(HoldVisualState.Hidden, default);
-            return;
-        }
-
         if (_engine.IsDraggingOrGrace && NativeMethods.IsEscapeDown())
         {
             ExecuteAction(_engine.CancelDrag(), default);
             PublishVisualState(_engine.VisualState, default);
             return;
         }
-
-        if ((++_holdTickDivider & 1) != 0) return;
 
         if (NativeMethods.GetCursorPos(out var holdPt))
         {
@@ -329,18 +278,35 @@ internal sealed class TouchpadRawMonitor : IDisposable
             _assembler.AddContact(tip, conf);
         }
 
-        if (_assembler.TryCompleteFrame(dev.HasConfidenceCap, out var frame) &&
-            _settings.ReleaseToClickEnabled &&
-            NativeMethods.GetCursorPos(out var cur))
+        if (!_assembler.TryCompleteFrame(dev.HasConfidenceCap, out var frame)) return;
+        bool contact = frame.ActiveFingers > 0;
+        if (contact || frame.PhysicalButtonDown) _actions.CancelSecondClick();
+        if (contact && !_hadFinger)
+        {
+            _nextMotionMs = nowMs;
+            _nextGestureMs = nowMs + 16;
+        }
+        if (!contact && _hadFinger)
+        {
+            // Drop any remaining gain even for a cancelled lift. A queued movement
+            // must never correct the pointer after the last frame of a gesture.
+            _speed.Reset();
+            _nextMotionMs = nowMs + 8;
+        }
+        _hadFinger = contact;
+        if (frame.ActiveFingers > 1 || frame.PhysicalButtonDown)
+            _suppressSpeedUntil = nowMs + (frame.ActiveFingers > 1 ? 150 : 100);
+        var settings = _settings;
+        if (settings.ReleaseToClickEnabled && NativeMethods.GetCursorPos(out var cur))
         {
             var curPt = new Drawing.Point(cur.X, cur.Y);
             var decision = _engine.ProcessFrame(
                 nowMs,
                 frame.ActiveFingers,
                 frame.AnyConfident,
-                frame.PhysicalButtonDown,
+                frame.PhysicalButtonDown || (!_engine.IsDraggingOrGrace && _pointer.ButtonDown),
                 curPt,
-                _settings.HoldGesturesEnabled,
+                settings.HoldGesturesEnabled,
                 NativeMethods.IsResizeCursor());
             ExecuteAction(decision, curPt);
             PublishVisualState(_engine.VisualState, curPt);
@@ -351,25 +317,15 @@ internal sealed class TouchpadRawMonitor : IDisposable
     {
         if (decision.Kind == LiftActionKind.None) return;
 
-        bool snapCursor = decision.X != currentCursor.X || decision.Y != currentCursor.Y;
-        switch (decision.Kind)
+        _speed.Reset();
+        if ((_stopRequested || !_settings.ReleaseToClickEnabled) && decision.Kind != LiftActionKind.EndDrag)
         {
-            case LiftActionKind.SingleClick:
-                NativeMethods.SendLeftClickAt(decision.X, decision.Y, snapCursor);
-                _prevCursor = new Drawing.Point(decision.X, decision.Y);
-                break;
-            case LiftActionKind.DoubleClick:
-                NativeMethods.SendDoubleClickAt(decision.X, decision.Y, snapCursor);
-                _prevCursor = new Drawing.Point(decision.X, decision.Y);
-                break;
-            case LiftActionKind.StartDrag:
-                NativeMethods.SendLeftDownAt(decision.X, decision.Y, snapCursor);
-                _prevCursor = new Drawing.Point(decision.X, decision.Y);
-                break;
-            case LiftActionKind.EndDrag:
-                NativeMethods.SendLeftUp();
-                break;
+            if (decision.Kind == LiftActionKind.StartDrag) _engine.CancelDrag();
+            return;
         }
+        if (!_actions.Execute(decision, currentCursor, _clock.Elapsed.TotalMilliseconds) &&
+            decision.Kind == LiftActionKind.StartDrag)
+            _engine.CancelDrag();
     }
 
     private void PublishVisualState(HoldVisualState state, Drawing.Point pt)

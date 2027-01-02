@@ -35,7 +35,7 @@ public readonly record struct ClickDecision(
 
 /// <summary>
 /// Unified 1-finger Release-to-Click engine (0 ms simple click + pause-with-windows):
-/// - Touch &amp; lift quickly (&lt; 320 ms still) -> instant Single Click (0 ms), with Aim Lock on fast double-taps.
+/// - Touch &amp; lift quickly (&lt; 320 ms still) -> instant Single Click (0 ms) at the live pointer.
 /// - Hold still 320..950 ms (120 ms on resize borders) + lift -> Double Click (0 ms).
 /// - Hold still 320..950 ms + pull (&gt; 4 px) -> Drag / Text Selection (no click before dragging; lift drops).
 /// - Hold still &gt; 950 ms (rested) + lift -> Cancel (0 clicks); moving again cleanly returns to gliding.
@@ -49,12 +49,9 @@ public sealed class LiftClickEngine
     public const long DragGraceMs = 380;
     public const double DragClutchSpeedPxPerMs = 0.35;
 
-    private const long MultiFingerCooldownMs = 100;
-    private const long PalmMinDurationMs = 60;
-    private const double PalmMaxTravelPx = 6.0;
-    private const double AnchorCompensationMinTravelPx = 3.0;
-    private const long DoubleLiftWindowMs = 380;
-    private const double DoubleLiftRadiusPx = 20.0;
+    private const long MultiFingerCooldownMs = 150;
+    private const long ButtonCooldownMs = 100;
+    private const double UnconfirmedTravelPx = 10.0;
 
     private readonly record struct Sample(long TimeMs, int X, int Y);
 
@@ -63,13 +60,12 @@ public sealed class LiftClickEngine
     private int _histHead;
 
     private bool _inSession;
-    private long _sessionStartMs;
     private Drawing.Point _startPos;
     private double _maxTravelPx;
     private bool _multiFinger;
     private bool _hadConfidentFinger;
     private bool _physicalButton;
-    private long _lastMultiFingerEndMs;
+    private long? _lastMultiFingerEndMs, _lastButtonMs;
 
     // 1-finger pause-with-windows state
     private long _stillSinceMs;
@@ -82,10 +78,6 @@ public sealed class LiftClickEngine
     private bool _dragGraceActive;
     private long _dragGraceUntilMs;
 
-    // Double-lift Aim Lock state
-    private long _lastSingleClickMs;
-    private Drawing.Point _lastSingleClickPos;
-
     public HoldVisualState VisualState { get; private set; } = HoldVisualState.Hidden;
     public bool NeedsTimerTick => _inSession || _dragGraceActive;
     public bool IsDraggingOrGrace => _isDragging || _dragGraceActive;
@@ -93,6 +85,8 @@ public sealed class LiftClickEngine
     public ClickDecision CancelDrag()
     {
         if (!_isDragging && !_dragGraceActive) return ClickDecision.None;
+        // Esc, a physical click or a failed press consumes this finger's lift.
+        if (_inSession) _physicalButton = true;
         _isDragging = false;
         _dragGraceActive = false;
         _dragGraceUntilMs = 0;
@@ -155,6 +149,7 @@ public sealed class LiftClickEngine
     {
         if (physicalButtonDown)
         {
+            _lastButtonMs = nowMs;
             _physicalButton = true;
             if (_isDragging || _dragGraceActive)
             {
@@ -240,7 +235,6 @@ public sealed class LiftClickEngine
             if (!_inSession)
             {
                 _inSession = true;
-                _sessionStartMs = nowMs;
                 _startPos = cursorPos;
                 _maxTravelPx = 0;
                 _multiFinger = activeFingers > 1;
@@ -269,8 +263,6 @@ public sealed class LiftClickEngine
             double travel = Distance(_startPos, cursorPos);
             if (travel > _maxTravelPx) _maxTravelPx = travel;
 
-            AddSample(nowMs, cursorPos);
-
             if (!holdGesturesEnabled || _multiFinger || _physicalButton || !_hadConfidentFinger)
             {
                 VisualState = HoldVisualState.Hidden;
@@ -287,6 +279,7 @@ public sealed class LiftClickEngine
             return ClickDecision.None;
         }
         _inSession = false;
+        _maxTravelPx = Math.Max(_maxTravelPx, Distance(_startPos, cursorPos));
 
         // Re-evaluate hold window at exact lift timestamp in case timer tick hadn't run yet
         if (holdGesturesEnabled && !_multiFinger && !_physicalButton && _hadConfidentFinger)
@@ -307,7 +300,6 @@ public sealed class LiftClickEngine
 
         bool wasArmed = _holdArmed;
         bool wasRested = _holdRested;
-        Drawing.Point armedAnchor = _stillAnchor;
         _holdArmed = false;
         _holdRested = false;
         VisualState = HoldVisualState.Hidden;
@@ -318,13 +310,13 @@ public sealed class LiftClickEngine
             return ClickDecision.None;
         }
 
-        if (_lastMultiFingerEndMs > 0 && (nowMs - _lastMultiFingerEndMs) < MultiFingerCooldownMs)
+        if (_lastMultiFingerEndMs is long lastMulti && nowMs - lastMulti < MultiFingerCooldownMs)
             return ClickDecision.None;
 
-        if (_physicalButton) return ClickDecision.None;
+        if (_physicalButton || (_lastButtonMs is long lastButton && nowMs - lastButton < ButtonCooldownMs))
+            return ClickDecision.None;
 
-        long sessionDurationMs = Math.Max(0, nowMs - _sessionStartMs);
-        if (!_hadConfidentFinger && sessionDurationMs > PalmMinDurationMs && _maxTravelPx < PalmMaxTravelPx)
+        if (!_hadConfidentFinger && _maxTravelPx < UnconfirmedTravelPx)
             return ClickDecision.None;
 
         if (holdGesturesEnabled)
@@ -338,31 +330,12 @@ public sealed class LiftClickEngine
             if (wasArmed)
             {
                 // Held 320..950 ms and lifted without pulling -> Double Click!
-                _lastSingleClickMs = 0;
-                return ClickDecision.Double(armedAnchor.X, armedAnchor.Y);
+                return ClickDecision.Double(cursorPos.X, cursorPos.Y);
             }
         }
 
-        // Instant Single Click (0 ms)
-        Drawing.Point anchor = _maxTravelPx >= AnchorCompensationMinTravelPx
-            ? GetStablePoint(nowMs, cursorPos)
-            : cursorPos;
-
-        // Aim Lock for classic rapid double-taps (prevents finger tremor missing target on 2nd lift)
-        if (_lastSingleClickMs > 0 &&
-            (nowMs - _lastSingleClickMs) <= DoubleLiftWindowMs &&
-            Distance(anchor, _lastSingleClickPos) <= DoubleLiftRadiusPx)
-        {
-            anchor = _lastSingleClickPos;
-            _lastSingleClickMs = 0; // Reset after completing double-tap pair
-        }
-        else
-        {
-            _lastSingleClickMs = nowMs;
-            _lastSingleClickPos = anchor;
-        }
-
-        return ClickDecision.Single(anchor.X, anchor.Y);
+        // MyTools Lightning: never rewind to a historical sample or to an earlier tap.
+        return ClickDecision.Single(cursorPos.X, cursorPos.Y);
     }
 
     private ClickDecision EvaluateHoldState(long nowMs, Drawing.Point cursorPos, bool isResizeCursor)
@@ -445,24 +418,6 @@ public sealed class LiftClickEngine
         double dx = latest.X - oldest.X;
         double dy = latest.Y - oldest.Y;
         return Math.Sqrt(dx * dx + dy * dy) / dt;
-    }
-
-    private Drawing.Point GetStablePoint(long nowMs, Drawing.Point fallback)
-    {
-        if (_histCount < 2) return fallback;
-        for (int i = 1; i < _histCount; i++)
-        {
-            int idx = (_histHead - 1 - i + _history.Length) % _history.Length;
-            Sample s = _history[idx];
-            long age = nowMs - s.TimeMs;
-            if (age >= 25 && age <= 60)
-            {
-                var pt = new Drawing.Point(s.X, s.Y);
-                if (Distance(pt, fallback) <= 16.0) return pt;
-            }
-            if (age > 60) break;
-        }
-        return fallback;
     }
 
     private static double Distance(Drawing.Point a, Drawing.Point b)

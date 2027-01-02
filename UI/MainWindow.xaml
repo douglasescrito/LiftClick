@@ -5,6 +5,7 @@
         Width="416"
         SizeToContent="Height"
         ResizeMode="CanMinimize"
+        ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen"
         Background="#0D1117"
         Foreground="#F0F6FC"
@@ -13,6 +14,16 @@
         SnapsToDevicePixels="True">
 
     <Window.Resources>
+        <Style x:Key="KeyboardFocus" TargetType="Control">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Control">
+                        <Border Margin="-2" BorderBrush="#F8FAFC" BorderThickness="2" CornerRadius="6"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Elevated Fluent Card -->
         <Style x:Key="CardStyle" TargetType="Border">
             <Setter Property="Background" Value="#161B22"/>
@@ -25,6 +36,7 @@
 
         <!-- Native-style Windows 11 Toggle Switch -->
         <Style x:Key="ToggleSwitchStyle" TargetType="CheckBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -48,6 +60,9 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Track" Property="BorderBrush" Value="#38BDF8"/>
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.5"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -56,11 +71,14 @@
 
         <!-- Sleek Preset Chip -->
         <Style x:Key="PresetChip" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
             <Setter Property="Background" Value="#1F2631"/>
             <Setter Property="Foreground" Value="#94A3B8"/>
             <Setter Property="BorderBrush" Value="#2D3644"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="11,4"/>
+            <Setter Property="Padding" Value="4,5"/>
+            <Setter Property="Margin" Value="3"/>
+            <Setter Property="MinHeight" Value="30"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Cursor" Value="Hand"/>
@@ -84,8 +102,49 @@
             </Setter>
         </Style>
 
+        <Style x:Key="QuitButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
+            <Setter Property="Foreground" Value="#F0F6FC"/>
+            <Setter Property="Background" Value="#1F2631"/>
+            <Setter Property="BorderBrush" Value="#526173"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="MinWidth" Value="76"/>
+            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#3C2029"/>
+                    <Setter Property="BorderBrush" Value="#FF939A"/>
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="#842B3B"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding Source={x:Static SystemParameters.HighContrast}}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
+                    <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}"/>
+                </DataTrigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Subtle Footer Link Button -->
         <Style x:Key="GhostLinkButton" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="#7DD3FC"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -110,6 +169,7 @@
 
         <!-- Custom Refined Slider -->
         <Style x:Key="ModernSlider" TargetType="Slider">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource KeyboardFocus}"/>
             <Setter Property="Height" Value="24"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -159,33 +219,57 @@
         </Style>
     </Window.Resources>
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  Focusable="False">
     <StackPanel Margin="22,18,22,18">
         <!-- Header -->
         <Grid Margin="0,0,0,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <StackPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="LiftClick" FontSize="22" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                    <Border Background="#132233" BorderBrush="#1E3A5F" BorderThickness="1"
-                            CornerRadius="5" Padding="6,1" Margin="8,2,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="0 ms" FontSize="10" FontWeight="SemiBold" Foreground="#38BDF8"/>
-                    </Border>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Margin="0,4,0,0" VerticalAlignment="Center">
-                    <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#38BDF8" Margin="0,1,7,0" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="TouchpadStatusText" Text="Touch your touchpad to connect" FontSize="12" Foreground="#8B949E"/>
-                </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="LiftClick" FontSize="22" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+                <Border Background="#132233" BorderBrush="#1E3A5F" BorderThickness="1"
+                        CornerRadius="5" Padding="6,1" Margin="8,2,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="0 ms" FontSize="10" FontWeight="SemiBold" Foreground="#38BDF8"/>
+                </Border>
+                <TextBlock x:Name="VersionText" Text="v1.3.0" FontSize="11.5" Foreground="#8B949E"
+                           Margin="8,3,0,0" VerticalAlignment="Center"/>
             </StackPanel>
 
             <!-- Hotkey keycap badge -->
             <Border Grid.Column="1" Background="#161B22" BorderBrush="#262D38" BorderThickness="1"
-                    CornerRadius="6" Padding="8,4" VerticalAlignment="Top" ToolTip="Global toggle shortcut">
+                    CornerRadius="6" Padding="7,4" Margin="6,0,10,0" VerticalAlignment="Center" ToolTip="Global toggle shortcut">
                 <TextBlock Text="Ctrl + Alt + P" FontSize="11" Foreground="#8B949E" FontFamily="Consolas"/>
             </Border>
+            <Button x:Name="QuitButton" Grid.Column="2" Style="{StaticResource QuitButtonStyle}"
+                    Click="QuitButton_Click" AutomationProperties.Name="Quit LiftClick"
+                    AutomationProperties.HelpText="Stop LiftClick and remove its system tray icon."
+                    ToolTip="{Binding RelativeSource={RelativeSource Self}, Path=(AutomationProperties.HelpText)}">
+                <StackPanel Orientation="Horizontal">
+                    <Path Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center"
+                          Data="M7,1 V7 M3.5,3.25 A5.5,5.5 0 1 0 10.5,3.25"
+                          Stroke="{Binding Foreground, ElementName=QuitButton}"
+                          StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <TextBlock Text="Quit" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,4,0,0" VerticalAlignment="Center">
+                <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#38BDF8" Margin="0,1,7,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="TouchpadStatusText" Text="Touch your touchpad to connect" FontSize="12" Foreground="#8B949E" TextWrapping="Wrap"/>
+            </DockPanel>
+            <TextBlock x:Name="TrayUnavailableNotice" Grid.Row="2" Grid.ColumnSpan="3"
+                       Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" Margin="0,8,0,0"
+                       Text="The tray icon is unavailable. Choose Quit to exit LiftClick."
+                       TextWrapping="Wrap" FontSize="13" Foreground="#FDE68A"/>
         </Grid>
 
         <!-- Card 1: Release to Click -->
@@ -198,9 +282,10 @@
                 <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                     <TextBlock Text="Release to Click" FontSize="15" FontWeight="SemiBold" Foreground="#F0F6FC"/>
                     <TextBlock x:Name="ReleaseSubtitleText" Text="Glide and lift your finger to left-click instantly"
-                               FontSize="12" Foreground="#8B949E" Margin="0,3,0,0"/>
+                               FontSize="12" Foreground="#8B949E" Margin="0,3,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
                 <CheckBox x:Name="ReleaseToggle" Grid.Column="1" VerticalAlignment="Center"
+                          AutomationProperties.Name="Release to Click" AutomationProperties.AcceleratorKey="Ctrl+Alt+P"
                           Style="{StaticResource ToggleSwitchStyle}"
                           Checked="ReleaseToggle_Changed" Unchecked="ReleaseToggle_Changed"/>
             </Grid>
@@ -219,6 +304,7 @@
                                FontSize="12" Foreground="#8B949E" Margin="0,3,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
                 <CheckBox x:Name="HoldToggle" Grid.Column="1" VerticalAlignment="Center"
+                          AutomationProperties.Name="Hold Gestures"
                           Style="{StaticResource ToggleSwitchStyle}"
                           Checked="HoldToggle_Changed" Unchecked="HoldToggle_Changed"/>
             </Grid>
@@ -233,25 +319,56 @@
                                Foreground="#38BDF8" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
 
+                <TextBlock x:Name="SpeedOwnerNotice" Visibility="Collapsed" Margin="0,0,0,8"
+                           AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"
+                           FontSize="12" Foreground="#BAE6FD"
+                           Text="MyTools controls pointer speed. LiftClick saves your settings for later."/>
+
                 <Slider x:Name="SpeedSlider" Style="{StaticResource ModernSlider}"
+                        AutomationProperties.Name="Pointer speed multiplier"
+                        SmallChange="0.1" LargeChange="0.5" IsMoveToPointEnabled="True"
                         Minimum="1.0" Maximum="3.0" TickFrequency="0.1" IsSnapToTickEnabled="True"
                         ValueChanged="SpeedSlider_ValueChanged"/>
 
-                <UniformGrid Columns="4" Margin="0,12,0,0">
-                    <Button x:Name="Preset10" Content="1.0×" Style="{StaticResource PresetChip}" Margin="0,0,6,0" Click="PresetBtn_Click" Tag="1.0"/>
-                    <Button x:Name="Preset15" Content="1.5×" Style="{StaticResource PresetChip}" Margin="3,0,3,0" Click="PresetBtn_Click" Tag="1.5"/>
-                    <Button x:Name="Preset20" Content="2.0×" Style="{StaticResource PresetChip}" Margin="3,0,3,0" Click="PresetBtn_Click" Tag="2.0"/>
-                    <Button x:Name="Preset25" Content="2.5×" Style="{StaticResource PresetChip}" Margin="6,0,0,0" Click="PresetBtn_Click" Tag="2.5"/>
+                <UniformGrid x:Name="SpeedPresets" Columns="4" Margin="-3,7,-3,0">
+                    <Button x:Name="Preset10" Content="1.0×" Style="{StaticResource PresetChip}" Click="PresetBtn_Click" Tag="1.0"/>
+                    <Button x:Name="Preset15" Content="1.5×" Style="{StaticResource PresetChip}" Click="PresetBtn_Click" Tag="1.5"/>
+                    <Button x:Name="Preset18" Content="1.8×" Style="{StaticResource PresetChip}" Click="PresetBtn_Click" Tag="1.8"/>
+                    <Button x:Name="Preset20" Content="2.0×" Style="{StaticResource PresetChip}" Click="PresetBtn_Click" Tag="2.0"/>
+                    <Button x:Name="Preset22" Content="2.2×" Style="{StaticResource PresetChip}" Click="PresetBtn_Click" Tag="2.2"/>
+                    <Button x:Name="Preset24" Content="2.4×" Style="{StaticResource PresetChip}" Click="PresetBtn_Click" Tag="2.4"/>
+                    <Button x:Name="Preset25" Content="2.5×" Style="{StaticResource PresetChip}" Click="PresetBtn_Click" Tag="2.5"/>
+                    <Button x:Name="Preset28" Content="2.8×" Style="{StaticResource PresetChip}" Click="PresetBtn_Click" Tag="2.8"/>
                 </UniformGrid>
+
+                <Border Height="1" Background="#2D3644" Margin="0,12,0,12"/>
+                <DockPanel>
+                    <CheckBox x:Name="AdaptivePrecisionToggle" DockPanel.Dock="Right" VerticalAlignment="Center"
+                              AutomationProperties.Name="Adaptive precision"
+                              AutomationProperties.HelpText="{Binding Text, ElementName=PrecisionHint}"
+                              Style="{StaticResource ToggleSwitchStyle}"
+                              Checked="AdaptivePrecision_Changed" Unchecked="AdaptivePrecision_Changed"/>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="Adaptive precision" FontSize="14" FontWeight="SemiBold" Foreground="#F0F6FC"/>
+                        <TextBlock x:Name="PrecisionHint" TextWrapping="Wrap" Margin="0,3,0,0"
+                                   FontSize="12" Foreground="#AAB5C5"/>
+                    </StackPanel>
+                </DockPanel>
             </StackPanel>
         </Border>
 
         <!-- Footer -->
         <Grid>
-            <TextBlock Text="Runs quietly in the system tray" FontSize="11.5" Foreground="#6E7681" VerticalAlignment="Center"/>
-            <Button Content="Touchpad Settings" Style="{StaticResource GhostLinkButton}"
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="TrayHint" Text="Minimize or X keeps LiftClick in the system tray." TextWrapping="Wrap"
+                       Visibility="Collapsed" FontSize="11.5" Foreground="#AAB5C5" Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Content="Touchpad Settings" Style="{StaticResource GhostLinkButton}"
                     HorizontalAlignment="Right" VerticalAlignment="Center"
                     Click="OpenTouchpadSettings_Click"/>
         </Grid>
     </StackPanel>
+    </ScrollViewer>
 </Window>

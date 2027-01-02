@@ -21,7 +21,7 @@ public sealed class LiftClickEngineTests
     }
 
     [Fact]
-    public void GlideAndLift_CompensatesMicroLiftOffDrift()
+    public void GlideAndLift_ClickStaysAtTheReleasePoint()
     {
         var engine = new LiftClickEngine();
 
@@ -33,19 +33,19 @@ public sealed class LiftClickEngineTests
         var decision = engine.ProcessFrame(220, 0, false, false, new Point(208, 206));
 
         Assert.True(decision.ShouldClick);
-        Assert.Equal(200, decision.X);
-        Assert.Equal(200, decision.Y);
+        Assert.Equal(208, decision.X);
+        Assert.Equal(206, decision.Y);
     }
 
     [Fact]
-    public void RapidDoubleTap_FiresTwoClicksWithAimLock()
+    public void RapidDoubleTap_EachClickUsesItsOwnReleasePoint()
     {
         var engine = new LiftClickEngine();
 
         engine.ProcessFrame(100, 1, true, false, new Point(320, 180));
         var first = engine.ProcessFrame(130, 0, false, false, new Point(320, 180));
 
-        // 2nd tap drifts slightly (within 20 px, <= 380 ms) -> Aim Lock snaps to exact 1st click coordinates
+        // A quick second tap may intentionally land on a neighbouring control.
         engine.ProcessFrame(200, 1, true, false, new Point(329, 186));
         var second = engine.ProcessFrame(230, 0, false, false, new Point(329, 186));
 
@@ -54,12 +54,12 @@ public sealed class LiftClickEngineTests
         Assert.Equal(180, first.Y);
 
         Assert.Equal(LiftActionKind.SingleClick, second.Kind);
-        Assert.Equal(320, second.X);
-        Assert.Equal(180, second.Y);
+        Assert.Equal(329, second.X);
+        Assert.Equal(186, second.Y);
     }
 
     [Fact]
-    public void HoldThenLiftInWindow_FiresDoubleClickAtAnchor()
+    public void HoldThenLiftInWindow_FiresDoubleClickAtRelease()
     {
         var engine = new LiftClickEngine();
         var pt = new Point(500, 400);
@@ -70,7 +70,7 @@ public sealed class LiftClickEngineTests
 
         var decision = engine.ProcessFrame(500, 0, false, false, new Point(501, 400));
         Assert.Equal(LiftActionKind.DoubleClick, decision.Kind);
-        Assert.Equal(500, decision.X);
+        Assert.Equal(501, decision.X);
         Assert.Equal(400, decision.Y);
     }
 
@@ -178,7 +178,7 @@ public sealed class LiftClickEngineTests
     }
 
     [Fact]
-    public void MultiFingerGesture_NeverClicksAndEnforces100msCooldown()
+    public void MultiFingerGesture_NeverClicksAndEnforces150msCooldown()
     {
         var engine = new LiftClickEngine();
 
@@ -192,8 +192,33 @@ public sealed class LiftClickEngineTests
         Assert.Equal(LiftActionKind.None, trailingBounce.Kind);
 
         engine.ProcessFrame(280, 1, true, false, new Point(510, 510));
-        var normalClick = engine.ProcessFrame(310, 0, false, false, new Point(510, 510));
+        Assert.Equal(LiftActionKind.None, engine.ProcessFrame(319, 0, false, false, new Point(510, 510)).Kind);
+        engine.ProcessFrame(320, 1, true, false, new Point(510, 510));
+        var normalClick = engine.ProcessFrame(321, 0, false, false, new Point(510, 510));
         Assert.Equal(LiftActionKind.SingleClick, normalClick.Kind);
+    }
+
+    [Fact]
+    public void ConfidenceGuardIncludesTheFinalMovement()
+    {
+        var engine = new LiftClickEngine();
+        engine.ProcessFrame(100, 1, false, false, new Point(90, 200));
+        Assert.Equal(LiftActionKind.None, engine.ProcessFrame(130, 0, false, false, new Point(99, 200)).Kind);
+        engine.ProcessFrame(300, 1, false, false, new Point(90, 200));
+        Assert.Equal(ClickDecision.Single(100, 200), engine.ProcessFrame(400, 0, false, false, new Point(100, 200)));
+    }
+
+    [Fact]
+    public void PhysicalButtonDoesNotEchoOnTheNextLift()
+    {
+        var engine = new LiftClickEngine();
+        var point = new Point(90, 50);
+        engine.ProcessFrame(100, 1, true, true, point);
+        Assert.Equal(ClickDecision.None, engine.ProcessFrame(120, 0, false, false, point));
+        engine.ProcessFrame(150, 1, true, false, point);
+        Assert.Equal(ClickDecision.None, engine.ProcessFrame(199, 0, false, false, point));
+        engine.ProcessFrame(200, 1, true, false, point);
+        Assert.Equal(ClickDecision.Single(90, 50), engine.ProcessFrame(230, 0, false, false, point));
     }
 
     [Fact]

@@ -16,16 +16,31 @@
 
 Most laptop touchpads make you glide to a target, stop, and then tap separately or press down physically. **LiftClick** adapts the classic *lift-off* interaction straight to Windows Precision Touchpads with minimal overhead:
 
-- **Instant Release-to-Click (`0 ms`)** — Touch with one finger, glide to your target, and lift to left-click immediately (stationary quick taps work too).
+- **Instant Release-to-Click (`0 ms`)** — Touch with one finger, glide to your target, and lift. LiftClick sends a left click at the current pointer position as soon as the lift arrives. Quick taps also work. Each tap uses its own position, including when you tap twice in a row.
 - **1-Finger Hold Gestures (optional)** — Pause briefly without leaving a single finger:
-  - **Pause `320–950 ms` and lift** (`120 ms` on window resize borders) → **Double-click** at the exact anchor.
+  - **Pause `320–950 ms` and lift** (`120 ms` on window resize borders) → **Double-click** at the release point. The first click is immediate. A second follows 20 ms later if the target remains in place.
   - **Pause `320–950 ms` and pull** → **Drag or select text** with no prior click; lifting while stopped drops immediately, lifting while moving fast holds a `380 ms` clutch window so you can keep dragging across screens, and `Esc` cancels.
   - **Rest `> 950 ms` and lift** → **Safe cancel** (no accidental click); moving away returns cleanly to normal gliding.
-  - **Aim Lock** — Rapid double-taps within `380 ms` and `20 px` snap the second click to the exact first-click coordinates.
-- **Zero Blocking Hooks** — Built 100% on Windows **Raw Input HID** (no `WH_MOUSE_LL` or `WH_KEYBOARD_LL` hooks), so it can never lag or freeze the Windows cursor.
-- **Pre-Lift Anchor Compensation** — When your finger glides `>= 3 px`, LiftClick clicks at the stable position just before lift-off to counter micro finger-roll drift.
-- **Smart Gesture & Palm Guards** — Automatically ignores multi-finger gestures (scroll, pinch, swipe) with a `100 ms` post-gesture cooldown, respects physical clicks, and filters unconfident palm touches (`> 60 ms`, `< 6 px`) on touchpads that expose HID Confidence.
-- **Smooth Pointer Speed Boost** — Adjustable `1.0×` to `3.0×` multiplier with quick presets (`1.0×`, `1.5×`, `2.0×`, `2.5×`).
+- **Pointer stability** — LiftClick 1.2.1 uses the immediate click behavior of MyTools Lightning (Relâmpago). Clicks send only button transitions. The previous position is used only to start a drag, and the first pulling motion is preserved.
+- **Raw Input HID** — Touchpad gestures use Windows Raw Input without low-level mouse or keyboard hooks. Movement and releases share one input thread.
+- **Gesture and palm guards** — LiftClick ignores multi-finger gestures and trailing lifts for 150 ms, respects physical clicks and ignores unconfirmed touches with less than 10 pixels of travel on touchpads that report contact confidence.
+- **Pointer Speed** — Set a speed between `1.0×` and `3.0×`. Eight presets include `2.2×`. **Adaptive precision** keeps fast moves fast and slows small corrections near buttons.
+
+## Trying adaptive precision
+
+In **Pointer Speed**, choose **2.2×** and leave **Adaptive precision** on. Glide across a toolbar, then slow down as you approach a small button. Fast movements keep the selected multiplier. Fine movements ease toward Windows speed and can slow to **0.8×** near a small control when its position is available. Speed up again to move away. The pointer follows your hand throughout.
+
+Turn **Adaptive precision** off for a constant multiplier. **1.0× Default** leaves Windows movement alone. Existing speed and gesture preferences carry over. Pointer Speed works independently of Release to Click. During a drag or multi-finger gesture, adaptive precision leaves movement to Windows.
+
+This feature came from MyTools. When MyTools 1.12.0 or later is already boosting the pointer, LiftClick displays a notice and saves your choice. Turn off the MyTools boost to use LiftClick's speed setting. Enable release-to-click in only one app at a time.
+
+See the [pointer speed and gesture checks](tests/PointerPrecision.md) for the automated results and touchpad test steps.
+
+## How LiftClick evolves
+
+LiftClick began with a single gesture. Glide one finger to the target and lift it to click. **Release-to-click** remains the foundation of the app.
+
+**MyTools** is our lab for trying new ideas in everyday use. The product owner chooses which features to bring to LiftClick and when. We adapt each selected feature for the people who use LiftClick and test it alongside release-to-click, dragging, and cancellation. The two apps have independent releases.
 
 ## Quick Start (Download)
 
@@ -35,7 +50,15 @@ Most laptop touchpads make you glide to a target, stop, and then tap separately 
   2. Extract and run **`LiftClick.exe`** — no installation or .NET runtime required.
      > **Note about Windows SmartScreen:** The standalone GitHub binary is unsigned, so Windows may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway** (or install from the Microsoft Store once published).
 - *(Recommended)* Open **Windows Settings → Bluetooth & devices → Touchpad → Taps** and turn off **"Tap with a single finger to single-click"** to avoid duplicate clicks.
-- Use **`Ctrl + Alt + P`** anywhere to pause or resume instantly. Closing the window keeps LiftClick running quietly in the system tray.
+- Use **`Ctrl + Alt + P`** anywhere to pause or resume release-to-click.
+
+## Hide or quit
+
+In version 1.3.0, **Minimize (`—`)**, **X**, and **Alt+F4** hide the panel straight to the system tray — LiftClick never stays in the Windows taskbar. On Windows 11, LiftClick pins its tray icon next to the clock automatically (and adds **Pin icon next to clock** in the tray menu) while showing the current version in the header and tray tooltip. Click the tray icon once — or launch LiftClick again — to reopen the panel.
+
+To stop LiftClick entirely, choose **Quit** in the upper-right corner of the panel or right-click its tray icon and choose **Quit LiftClick**. Both paths stop the input monitor, release an active drag, remove the tray icon and close the process. Settings are retained for the next launch.
+
+LiftClick checks that Windows has accepted the icon before hiding the panel. If the notification area is unavailable, the window stays accessible with a message and a **Quit** button. LiftClick retries registration and restores the icon when Explorer restarts.
 
 ## Requirements
 
@@ -63,7 +86,7 @@ The standalone executable will be generated at `dist\LiftClick.exe`.
 ## Privacy & Security
 
 - **100% offline** — no network calls, no accounts, no telemetry, no analytics. Read the full [Privacy Policy](PRIVACY.md).
-- **Minimal local storage** — only saves your preferences (`ReleaseToClickEnabled`, `HoldGesturesEnabled`, and `PointerSpeed`) in `%LOCALAPPDATA%\LiftClick\settings.json`.
+- **Minimal local storage** — only saves your preferences (`ReleaseToClickEnabled`, `HoldGesturesEnabled`, `PointerSpeed` and `AdaptivePrecision`) in `%LOCALAPPDATA%\LiftClick\settings.json`.
 - **Transparent cloud builds** — official releases are compiled directly from this repository via [GitHub Actions](.github/workflows/release.yml) and published with `SHA-256` checksums.
 
 ## License

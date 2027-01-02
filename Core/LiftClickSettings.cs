@@ -13,6 +13,9 @@ public sealed class LiftClickSettings
     /// <summary>1.0 = Windows default | up to 3.0 = 3.0x pointer speed.</summary>
     public double PointerSpeed { get; set; } = 1.0;
 
+    /// <summary>Keep full speed on fast moves and reduce gain for fine adjustments above 1.0×.</summary>
+    public bool AdaptivePrecision { get; set; } = true;
+
     public static string DataDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiftClick");
 
