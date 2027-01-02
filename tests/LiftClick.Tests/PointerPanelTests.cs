@@ -137,7 +137,7 @@ public sealed partial class PointerPanelTests(PanelTestThread thread) : IClassFi
             var changes = new List<LiftClickSettings>();
             panel.SettingsChanged += s => changes.Add(s.Clone());
 
-            Assert.Equal("v1.4.0", panel.VersionText.Text);
+            Assert.Equal("v1.4.1", panel.VersionText.Text);
             Assert.Equal(Wpf.Visibility.Visible, panel.HoldTimingPanel.Visibility);
             Assert.Equal(320, panel.HoldArmSlider.Value);
             Assert.Equal(950, panel.HoldCancelSlider.Value);
@@ -216,6 +216,9 @@ public sealed partial class PointerPanelTests(PanelTestThread thread) : IClassFi
             {
                 Assert.Equal("10822582708", DonateWindow.PixKey);
                 Assert.Equal("10822582708", dialog.PixKeyBox.Text);
+                Assert.Equal("https://www.paypal.com/qrcodes/p2pqrc/LVL7S46NRSK28", DonateWindow.PayPalUrl);
+                Assert.Equal(Wpf.Visibility.Visible, dialog.OpenPayPalButton.Visibility);
+                Assert.Equal("Donate via PayPal", AutomationProperties.GetName(dialog.OpenPayPalButton));
                 Assert.Contains("Microsoft is not the fundraiser or sponsor", dialog.DisclaimerText.Text);
             }
             finally

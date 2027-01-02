@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>LiftClick</AssemblyName>
     <RootNamespace>LiftClick</RootNamespace>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <Product>LiftClick</Product>
     <Description>Glide, lift, click. Instant release-to-click and pointer speed for Windows Precision Touchpads.</Description>
     <ApplicationIcon>Assets\liftclick.ico</ApplicationIcon>

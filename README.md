@@ -94,6 +94,7 @@ The standalone executable will be generated at `dist\LiftClick.exe`.
 
 LiftClick is 100% free and open source, with no locked features or ads. If you would like to support development voluntarily:
 
+- **PayPal (International):** [Donate via PayPal](https://www.paypal.com/qrcodes/p2pqrc/LVL7S46NRSK28)
 - **Pix (Brazil):** `10822582708`
 
 *Donations are purely voluntary. Microsoft is not the fundraiser or sponsor.*

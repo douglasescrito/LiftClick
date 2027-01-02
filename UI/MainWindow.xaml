@@ -237,7 +237,7 @@
 
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock Text="LiftClick" FontSize="19" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                <TextBlock x:Name="VersionText" Text="v1.4.0" FontSize="11" Foreground="#8B949E"
+                <TextBlock x:Name="VersionText" Text="v1.4.1" FontSize="11" Foreground="#8B949E"
                            Margin="7,3,0,0" VerticalAlignment="Center"/>
             </StackPanel>
 
@@ -426,7 +426,7 @@
                 <Button x:Name="DonateButton" Content="Donate" Style="{StaticResource GhostLinkButton}"
                         Foreground="#34D399" Margin="0,0,12,0" VerticalAlignment="Center"
                         AutomationProperties.Name="Donate to LiftClick"
-                        ToolTip="Voluntary support via Pix (10822582708)"
+                        ToolTip="Voluntary support via Pix or PayPal"
                         Click="DonateButton_Click"/>
                 <Button Content="Touchpad Settings" Style="{StaticResource GhostLinkButton}"
                         VerticalAlignment="Center"

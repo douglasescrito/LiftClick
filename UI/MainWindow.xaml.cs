@@ -31,7 +31,7 @@ public partial class MainWindow : Window
         get
         {
             var v = typeof(MainWindow).Assembly.GetName().Version;
-            return v is null ? "v1.4.0" : $"v{v.Major}.{v.Minor}.{v.Build}";
+            return v is null ? "v1.4.1" : $"v{v.Major}.{v.Minor}.{v.Build}";
         }
     }
 
