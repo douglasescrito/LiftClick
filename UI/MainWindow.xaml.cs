@@ -31,7 +31,7 @@ public partial class MainWindow : Window
         get
         {
             var v = typeof(MainWindow).Assembly.GetName().Version;
-            return v is null ? "v1.3.0" : $"v{v.Major}.{v.Minor}.{v.Build}";
+            return v is null ? "v1.4.0" : $"v{v.Major}.{v.Minor}.{v.Build}";
         }
     }
 
@@ -192,8 +192,12 @@ public partial class MainWindow : Window
     public void RefreshUI()
     {
         _loading = true;
+        _settings.Normalize();
         ReleaseToggle.IsChecked = _settings.ReleaseToClickEnabled;
         HoldToggle.IsChecked = _settings.HoldGesturesEnabled;
+        HoldArmSlider.Value = _settings.HoldArmMs;
+        HoldCancelSlider.Value = _settings.HoldCancelMs;
+        DragGraceSlider.Value = _settings.DragGraceMs;
         AdaptivePrecisionToggle.IsChecked = _settings.AdaptivePrecision;
         SpeedSlider.Value = Math.Clamp(_settings.PointerSpeed, 1.0, 3.0);
         UpdateSpeedOwnerNotice();
@@ -204,16 +208,27 @@ public partial class MainWindow : Window
     private void UpdateVisuals()
     {
         ReleaseSubtitleText.Text = _settings.ReleaseToClickEnabled
-            ? "Glide and lift your finger to left-click instantly"
-            : "Paused — press Ctrl+Alt+P or toggle to resume";
+            ? "Lift finger to click"
+            : "Paused (Ctrl+Alt+P)";
+
+        HoldTimingPanel.Visibility = _settings.HoldGesturesEnabled ? Visibility.Visible : Visibility.Collapsed;
+        HoldSubtitleText.Text = _settings.HoldGesturesEnabled
+            ? "Lift: double-click · Pull: drag · Rest: cancel"
+            : "Off";
+        HoldArmValueText.Text = $"{_settings.HoldArmMs} ms";
+        HoldCancelValueText.Text = $"{_settings.HoldCancelMs} ms";
+        DragGraceValueText.Text = _settings.DragGraceMs == 0 ? "Off" : $"{_settings.DragGraceMs} ms";
+        UpdateHoldPresetChip(HoldPresetFast, "Fast");
+        UpdateHoldPresetChip(HoldPresetDefault, "Default");
+        UpdateHoldPresetChip(HoldPresetRelaxed, "Relaxed");
 
         string formatted = _settings.PointerSpeed.ToString("0.0", CultureInfo.InvariantCulture);
-        SpeedValueText.Text = _settings.PointerSpeed <= 1.01 ? "1.0× Default" : $"{formatted}×";
+        SpeedValueText.Text = _settings.PointerSpeed <= 1.01 ? "1.0×" : $"{formatted}×";
 
         AdaptivePrecisionToggle.IsEnabled = _settings.PointerSpeed > 1.01;
         PrecisionHint.Text = AdaptivePrecisionToggle.IsEnabled
-            ? $"Keep {formatted}× for fast moves and slow down to aim at small buttons."
-            : "Choose a speed above 1.0× to slow down when aiming at small buttons.";
+            ? "Slows down near small buttons"
+            : "Requires speed above 1.0×";
         foreach (System.Windows.Controls.Button chip in SpeedPresets.Children)
             UpdateChip(chip);
         UpdateStatusDot();
@@ -254,7 +269,95 @@ public partial class MainWindow : Window
     {
         if (_loading || _settings is null) return;
         _settings.HoldGesturesEnabled = HoldToggle.IsChecked == true;
+        UpdateVisuals();
         SettingsChanged?.Invoke(_settings);
+    }
+
+    private void HoldArmSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || _settings is null) return;
+        int arm = (int)Math.Round(HoldArmSlider.Value / 10.0) * 10;
+        _settings.HoldArmMs = Math.Clamp(arm, LiftClickSettings.MinHoldArmMs, LiftClickSettings.MaxHoldArmMs);
+        int minCancel = _settings.HoldArmMs + LiftClickSettings.MinHoldWindowGapMs;
+        if (_settings.HoldCancelMs < minCancel)
+        {
+            int snappedCancel = Math.Min(LiftClickSettings.MaxHoldCancelMs, ((minCancel + 49) / 50) * 50);
+            _settings.HoldCancelMs = snappedCancel;
+            _loading = true;
+            HoldCancelSlider.Value = snappedCancel;
+            _loading = false;
+        }
+        UpdateVisuals();
+        SettingsChanged?.Invoke(_settings);
+    }
+
+    private void HoldCancelSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || _settings is null) return;
+        int cancel = (int)Math.Round(HoldCancelSlider.Value / 50.0) * 50;
+        _settings.HoldCancelMs = Math.Clamp(cancel, LiftClickSettings.MinHoldCancelMs, LiftClickSettings.MaxHoldCancelMs);
+        int maxArm = _settings.HoldCancelMs - LiftClickSettings.MinHoldWindowGapMs;
+        if (_settings.HoldArmMs > maxArm)
+        {
+            int snappedArm = Math.Max(LiftClickSettings.MinHoldArmMs, (maxArm / 10) * 10);
+            _settings.HoldArmMs = snappedArm;
+            _loading = true;
+            HoldArmSlider.Value = snappedArm;
+            _loading = false;
+        }
+        UpdateVisuals();
+        SettingsChanged?.Invoke(_settings);
+    }
+
+    private void DragGraceSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || _settings is null) return;
+        int grace = (int)Math.Round(DragGraceSlider.Value / 20.0) * 20;
+        _settings.DragGraceMs = Math.Clamp(grace, LiftClickSettings.MinDragGraceMs, LiftClickSettings.MaxDragGraceMs);
+        UpdateVisuals();
+        SettingsChanged?.Invoke(_settings);
+    }
+
+    private void HoldPresetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading || _settings is null || sender is not System.Windows.Controls.Button btn) return;
+        if (!TryParseHoldPreset(btn.Tag?.ToString(), out int arm, out int cancel, out int grace)) return;
+        _settings.HoldArmMs = arm;
+        _settings.HoldCancelMs = cancel;
+        _settings.DragGraceMs = grace;
+        _settings.Normalize();
+        _loading = true;
+        HoldArmSlider.Value = _settings.HoldArmMs;
+        HoldCancelSlider.Value = _settings.HoldCancelMs;
+        DragGraceSlider.Value = _settings.DragGraceMs;
+        _loading = false;
+        UpdateVisuals();
+        SettingsChanged?.Invoke(_settings);
+    }
+
+    private void UpdateHoldPresetChip(System.Windows.Controls.Button chip, string label)
+    {
+        bool selected = TryParseHoldPreset(chip.Tag?.ToString(), out int arm, out int cancel, out int grace)
+            && _settings.HoldArmMs == arm
+            && _settings.HoldCancelMs == cancel
+            && _settings.DragGraceMs == grace;
+        chip.Content = selected ? $"✓ {label}" : label;
+        AutomationProperties.SetName(chip, $"Hold timing preset {label}");
+        AutomationProperties.SetItemStatus(chip, selected ? "Selected" : string.Empty);
+        chip.Background = selected ? ChipActiveBg : ChipIdleBg;
+        chip.BorderBrush = selected ? ChipActiveBorder : ChipIdleBorder;
+        chip.Foreground = selected ? ChipActiveFg : ChipIdleFg;
+    }
+
+    private static bool TryParseHoldPreset(string? tag, out int arm, out int cancel, out int grace)
+    {
+        arm = cancel = grace = 0;
+        if (string.IsNullOrWhiteSpace(tag)) return false;
+        string[] parts = tag.Split(',');
+        return parts.Length == 3
+            && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out arm)
+            && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out cancel)
+            && int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out grace);
     }
 
     private void AdaptivePrecision_Changed(object sender, RoutedEventArgs e)
@@ -279,6 +382,13 @@ public partial class MainWindow : Window
         {
             SpeedSlider.Value = val;
         }
+    }
+
+    private void DonateButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new DonateWindow();
+        if (IsLoaded && IsVisible) dialog.Owner = this;
+        dialog.ShowDialog();
     }
 
     private void OpenTouchpadSettings_Click(object sender, RoutedEventArgs e)

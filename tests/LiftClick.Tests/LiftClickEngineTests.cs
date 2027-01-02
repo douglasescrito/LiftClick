@@ -247,4 +247,52 @@ public sealed class LiftClickEngineTests
         var finger = engine.ProcessFrame(500, 0, false, false, new Point(302, 301));
         Assert.Equal(LiftActionKind.SingleClick, finger.Kind);
     }
+
+    [Fact]
+    public void CustomHoldTiming_AdjustsArmCancelAndDragClutchWindows()
+    {
+        var fast = new HoldTiming(ArmMs: 200, CancelMs: 600, DragGraceMs: 180);
+        var pt = new Point(500, 400);
+
+        // Arms at 210 ms -> lift fires DoubleClick
+        var engine = new LiftClickEngine();
+        engine.ProcessFrame(100, 1, true, false, pt, holdGesturesEnabled: true, timing: fast);
+        engine.Tick(310, pt, holdGesturesEnabled: true, timing: fast);
+        Assert.Equal(HoldVisualState.HoldArmed, engine.VisualState);
+        Assert.Equal(LiftActionKind.DoubleClick, engine.ProcessFrame(330, 0, false, false, pt, holdGesturesEnabled: true, timing: fast).Kind);
+
+        // Cancels past 600 ms -> Rested -> None
+        var restEngine = new LiftClickEngine();
+        restEngine.ProcessFrame(100, 1, true, false, pt, holdGesturesEnabled: true, timing: fast);
+        restEngine.Tick(720, pt, holdGesturesEnabled: true, timing: fast);
+        Assert.Equal(HoldVisualState.Rested, restEngine.VisualState);
+        Assert.Equal(LiftActionKind.None, restEngine.ProcessFrame(740, 0, false, false, pt, holdGesturesEnabled: true, timing: fast).Kind);
+
+        // Fast lift during drag holds for 180 ms and drops at +190 ms
+        var dragEngine = new LiftClickEngine();
+        dragEngine.ProcessFrame(100, 1, true, false, new Point(100, 100), holdGesturesEnabled: true, timing: fast);
+        dragEngine.Tick(310, new Point(100, 100), holdGesturesEnabled: true, timing: fast);
+        Assert.Equal(LiftActionKind.StartDrag, dragEngine.ProcessFrame(330, 1, true, false, new Point(112, 100), holdGesturesEnabled: true, timing: fast).Kind);
+        dragEngine.ProcessFrame(350, 1, true, false, new Point(140, 100), holdGesturesEnabled: true, timing: fast);
+        Assert.Equal(LiftActionKind.None, dragEngine.ProcessFrame(370, 0, false, false, new Point(170, 100), holdGesturesEnabled: true, timing: fast).Kind);
+        Assert.Equal(HoldVisualState.DragGrace, dragEngine.VisualState);
+        Assert.Equal(LiftActionKind.None, dragEngine.Tick(500, new Point(170, 100), holdGesturesEnabled: true, timing: fast).Kind);
+        Assert.Equal(LiftActionKind.EndDrag, dragEngine.Tick(560, new Point(170, 100), holdGesturesEnabled: true, timing: fast).Kind);
+
+        // DragGraceMs == 0 drops immediately on fast lift
+        var noGrace = new HoldTiming(ArmMs: 200, CancelMs: 600, DragGraceMs: 0);
+        var instantDropEngine = new LiftClickEngine();
+        instantDropEngine.ProcessFrame(100, 1, true, false, new Point(100, 100), holdGesturesEnabled: true, timing: noGrace);
+        instantDropEngine.Tick(310, new Point(100, 100), holdGesturesEnabled: true, timing: noGrace);
+        Assert.Equal(LiftActionKind.StartDrag, instantDropEngine.ProcessFrame(330, 1, true, false, new Point(112, 100), holdGesturesEnabled: true, timing: noGrace).Kind);
+        instantDropEngine.ProcessFrame(350, 1, true, false, new Point(140, 100), holdGesturesEnabled: true, timing: noGrace);
+        Assert.Equal(LiftActionKind.EndDrag, instantDropEngine.ProcessFrame(370, 0, false, false, new Point(170, 100), holdGesturesEnabled: true, timing: noGrace).Kind);
+        Assert.Equal(HoldVisualState.Hidden, instantDropEngine.VisualState);
+
+        // Inverted timing normalizes to maintain minimum 150 ms gap
+        var inverted = new HoldTiming(ArmMs: 700, CancelMs: 500, DragGraceMs: 200).Normalized();
+        Assert.Equal(700, inverted.ArmMs);
+        Assert.Equal(850, inverted.CancelMs);
+        Assert.Equal(200, inverted.DragGraceMs);
+    }
 }

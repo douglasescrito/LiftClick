@@ -188,7 +188,8 @@ internal sealed class TouchpadRawMonitor : IDisposable
                 _clock.ElapsedMilliseconds,
                 curPt,
                 settings.HoldGesturesEnabled,
-                NativeMethods.IsResizeCursor());
+                NativeMethods.IsResizeCursor(),
+                HoldTiming.FromSettings(settings));
             ExecuteAction(tickAction, curPt);
             PublishVisualState(_engine.VisualState, curPt);
         }
@@ -307,7 +308,8 @@ internal sealed class TouchpadRawMonitor : IDisposable
                 frame.PhysicalButtonDown || (!_engine.IsDraggingOrGrace && _pointer.ButtonDown),
                 curPt,
                 settings.HoldGesturesEnabled,
-                NativeMethods.IsResizeCursor());
+                NativeMethods.IsResizeCursor(),
+                HoldTiming.FromSettings(settings));
             ExecuteAction(decision, curPt);
             PublishVisualState(_engine.VisualState, curPt);
         }

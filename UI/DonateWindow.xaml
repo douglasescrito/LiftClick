@@ -1,0 +1,102 @@
+<Window x:Class="LiftClick.UI.DonateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Support LiftClick"
+        Width="360"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#0D1117"
+        Foreground="#F0F6FC"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <StackPanel Margin="18,16,18,16">
+        <TextBlock Text="Support LiftClick" FontSize="17" FontWeight="SemiBold" Foreground="#F8FAFC"/>
+        <TextBlock Text="LiftClick is 100% free and open source. Voluntary donations help support development — no features are locked."
+                   FontSize="12" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,4,0,12"/>
+
+        <Border Background="#161B22" BorderBrush="#262D38" BorderThickness="1" CornerRadius="10" Padding="14,12">
+            <StackPanel>
+                <TextBlock Text="Pix (Brazil)" FontSize="11.5" Foreground="#8B949E"/>
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="PixKeyBox"
+                             Text="10822582708"
+                             IsReadOnly="True"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             Foreground="#F8FAFC"
+                             FontFamily="Consolas"
+                             FontSize="16"
+                             FontWeight="SemiBold"
+                             VerticalContentAlignment="Center"
+                             Padding="0"
+                             Margin="0,0,10,0"/>
+                    <Button x:Name="CopyPixButton"
+                            Grid.Column="1"
+                            Content="Copy Pix key"
+                            Background="#0284C7"
+                            Foreground="#FFFFFF"
+                            BorderThickness="0"
+                            Padding="12,6"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Cursor="Hand"
+                            Click="CopyPixButton_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                        CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="#0369A1"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="DisclaimerText"
+                   Text="Donations are purely voluntary. Microsoft is not the fundraiser or sponsor."
+                   FontSize="11" Foreground="#8B949E" TextWrapping="Wrap" Margin="0,10,0,12"/>
+
+        <Button Content="Close"
+                IsCancel="True"
+                HorizontalAlignment="Right"
+                Background="#1F2631"
+                Foreground="#F0F6FC"
+                BorderBrush="#526173"
+                BorderThickness="1"
+                Padding="14,5"
+                FontSize="12"
+                FontWeight="SemiBold"
+                Cursor="Hand"
+                Click="CloseButton_Click">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#38BDF8"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </StackPanel>
+</Window>

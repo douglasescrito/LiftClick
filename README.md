@@ -18,9 +18,10 @@ Most laptop touchpads make you glide to a target, stop, and then tap separately 
 
 - **Instant Release-to-Click (`0 ms`)** — Touch with one finger, glide to your target, and lift. LiftClick sends a left click at the current pointer position as soon as the lift arrives. Quick taps also work. Each tap uses its own position, including when you tap twice in a row.
 - **1-Finger Hold Gestures (optional)** — Pause briefly without leaving a single finger:
-  - **Pause `320–950 ms` and lift** (`120 ms` on window resize borders) → **Double-click** at the release point. The first click is immediate. A second follows 20 ms later if the target remains in place.
-  - **Pause `320–950 ms` and pull** → **Drag or select text** with no prior click; lifting while stopped drops immediately, lifting while moving fast holds a `380 ms` clutch window so you can keep dragging across screens, and `Esc` cancels.
-  - **Rest `> 950 ms` and lift** → **Safe cancel** (no accidental click); moving away returns cleanly to normal gliding.
+  - **Pause `320–950 ms` and lift** (configurable, `120 ms` on window resize borders) → **Double-click** at the release point. The first click is immediate. A second follows 20 ms later if the target remains in place.
+  - **Pause `320–950 ms` and pull** (configurable) → **Drag or select text** with no prior click; lifting while stopped drops immediately, lifting while moving fast holds a `380 ms` clutch window (configurable, or `0 ms` to drop immediately) so you can keep dragging across screens, and `Esc` cancels.
+  - **Rest `> 950 ms` and lift** (configurable) → **Safe cancel** (no accidental click); moving away returns cleanly to normal gliding.
+  - **Configurable Hold timing (v1.4.0)** — Pick **Fast**, **Default**, or **Relaxed**, or fine-tune **Hold delay**, **Cancel after**, and **Drag clutch** live right inside the **Hold Gestures** card.
 - **Pointer stability** — LiftClick 1.2.1 uses the immediate click behavior of MyTools Lightning (Relâmpago). Clicks send only button transitions. The previous position is used only to start a drag, and the first pulling motion is preserved.
 - **Raw Input HID** — Touchpad gestures use Windows Raw Input without low-level mouse or keyboard hooks. Movement and releases share one input thread.
 - **Gesture and palm guards** — LiftClick ignores multi-finger gestures and trailing lifts for 150 ms, respects physical clicks and ignores unconfirmed touches with less than 10 pixels of travel on touchpads that report contact confidence.
@@ -86,8 +87,16 @@ The standalone executable will be generated at `dist\LiftClick.exe`.
 ## Privacy & Security
 
 - **100% offline** — no network calls, no accounts, no telemetry, no analytics. Read the full [Privacy Policy](PRIVACY.md).
-- **Minimal local storage** — only saves your preferences (`ReleaseToClickEnabled`, `HoldGesturesEnabled`, `PointerSpeed` and `AdaptivePrecision`) in `%LOCALAPPDATA%\LiftClick\settings.json`.
+- **Minimal local storage** — only saves your preferences (`ReleaseToClickEnabled`, `HoldGesturesEnabled`, `HoldArmMs`, `HoldCancelMs`, `DragGraceMs`, `PointerSpeed` and `AdaptivePrecision`) in `%LOCALAPPDATA%\LiftClick\settings.json`.
 - **Transparent cloud builds** — official releases are compiled directly from this repository via [GitHub Actions](.github/workflows/release.yml) and published with `SHA-256` checksums.
+
+## Support / Donate
+
+LiftClick is 100% free and open source, with no locked features or ads. If you would like to support development voluntarily:
+
+- **Pix (Brazil):** `10822582708`
+
+*Donations are purely voluntary. Microsoft is not the fundraiser or sponsor.*
 
 ## License
 

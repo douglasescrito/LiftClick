@@ -122,4 +122,110 @@ public sealed partial class PointerPanelTests(PanelTestThread thread) : IClassFi
         using var stream = File.Create(path);
         encoder.Save(stream);
     }
+
+    [Fact]
+    public Task HoldTimingControlsUpdateSettingsPresetsAndEnforceGap() => _thread.RunAsync(() =>
+    {
+        var legacy = JsonSerializer.Deserialize<LiftClickSettings>("{}")!;
+        Assert.Equal(320, legacy.HoldArmMs);
+        Assert.Equal(950, legacy.HoldCancelMs);
+        Assert.Equal(380, legacy.DragGraceMs);
+
+        var panel = CreateTestWindow();
+        try
+        {
+            var changes = new List<LiftClickSettings>();
+            panel.SettingsChanged += s => changes.Add(s.Clone());
+
+            Assert.Equal("v1.4.0", panel.VersionText.Text);
+            Assert.Equal(Wpf.Visibility.Visible, panel.HoldTimingPanel.Visibility);
+            Assert.Equal(320, panel.HoldArmSlider.Value);
+            Assert.Equal(950, panel.HoldCancelSlider.Value);
+            Assert.Equal(380, panel.DragGraceSlider.Value);
+            Assert.Equal("320 ms", panel.HoldArmValueText.Text);
+            Assert.Equal("950 ms", panel.HoldCancelValueText.Text);
+            Assert.Equal("380 ms", panel.DragGraceValueText.Text);
+            Assert.Equal("Selected", AutomationProperties.GetItemStatus(panel.HoldPresetDefault));
+            Assert.Equal("✓ Default", panel.HoldPresetDefault.Content);
+
+            // Fast preset updates all 3 sliders, subtitle, and emits a single change.
+            panel.HoldPresetFast.RaiseEvent(new Wpf.RoutedEventArgs(ButtonBase.ClickEvent));
+            var afterFast = Assert.Single(changes);
+            Assert.Equal(220, afterFast.HoldArmMs);
+            Assert.Equal(750, afterFast.HoldCancelMs);
+            Assert.Equal(300, afterFast.DragGraceMs);
+            Assert.Equal("220 ms", panel.HoldArmValueText.Text);
+            Assert.Equal("750 ms", panel.HoldCancelValueText.Text);
+            Assert.Equal("300 ms", panel.DragGraceValueText.Text);
+            Assert.Contains("double-click", panel.HoldSubtitleText.Text);
+            Assert.Equal("✓ Fast", panel.HoldPresetFast.Content);
+            Assert.Equal("Default", panel.HoldPresetDefault.Content);
+
+            // Clicking Fast again must not double the checkmark.
+            panel.HoldPresetFast.RaiseEvent(new Wpf.RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal("✓ Fast", panel.HoldPresetFast.Content);
+
+            // Raising HoldArmSlider pushes HoldCancelSlider up to maintain the 150 ms minimum gap.
+            panel.HoldArmSlider.Value = 700;
+            Assert.Equal(700, changes[^1].HoldArmMs);
+            Assert.Equal(850, changes[^1].HoldCancelMs);
+            Assert.Equal(850, panel.HoldCancelSlider.Value);
+
+            // Lowering HoldCancelSlider pulls HoldArmSlider down to maintain the 150 ms minimum gap.
+            panel.HoldCancelSlider.Value = 500;
+            Assert.Equal(500, changes[^1].HoldCancelMs);
+            Assert.Equal(350, changes[^1].HoldArmMs);
+            Assert.Equal(350, panel.HoldArmSlider.Value);
+
+            // Setting DragGraceSlider to 0 displays "Off".
+            panel.DragGraceSlider.Value = 0;
+            Assert.Equal(0, changes[^1].DragGraceMs);
+            Assert.Equal("Off", panel.DragGraceValueText.Text);
+
+            // JSON round-trip preserves all custom Hold timing settings.
+            string json = JsonSerializer.Serialize(changes[^1]);
+            var restored = JsonSerializer.Deserialize<LiftClickSettings>(json)!;
+            restored.Normalize();
+            Assert.Equal(350, restored.HoldArmMs);
+            Assert.Equal(500, restored.HoldCancelMs);
+            Assert.Equal(0, restored.DragGraceMs);
+
+            // Unchecking HoldToggle collapses the timing panel and updates subtitle.
+            panel.HoldToggle.IsChecked = false;
+            Assert.Equal(Wpf.Visibility.Collapsed, panel.HoldTimingPanel.Visibility);
+            Assert.Equal("Off", panel.HoldSubtitleText.Text);
+        }
+        finally
+        {
+            panel.ForceClose();
+        }
+    });
+
+    [Fact]
+    public Task DonateButtonAndDialogExposePixKeyAndVoluntaryDisclaimer() => _thread.RunAsync(() =>
+    {
+        var panel = CreateTestWindow();
+        try
+        {
+            Assert.Equal(Wpf.Visibility.Visible, panel.DonateButton.Visibility);
+            Assert.True(panel.DonateButton.IsTabStop);
+            Assert.Equal("Donate to LiftClick", AutomationProperties.GetName(panel.DonateButton));
+
+            var dialog = new DonateWindow();
+            try
+            {
+                Assert.Equal("10822582708", DonateWindow.PixKey);
+                Assert.Equal("10822582708", dialog.PixKeyBox.Text);
+                Assert.Contains("Microsoft is not the fundraiser or sponsor", dialog.DisclaimerText.Text);
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        }
+        finally
+        {
+            panel.ForceClose();
+        }
+    });
 }

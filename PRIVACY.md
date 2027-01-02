@@ -1,6 +1,6 @@
 # Privacy Policy — LiftClick
 
-**Last updated** December 28, 2026
+**Last updated** January 2, 2027
 
 **LiftClick** is designed to run completely offline on your Windows PC.
 
@@ -16,7 +16,7 @@
 - LiftClick checks a local Windows session signal to avoid applying extra pointer speed twice when MyTools is also running. The signal carries no settings, cursor coordinates or personal data.
 
 ## Local Settings
-- LiftClick stores only your app preferences (`ReleaseToClickEnabled`, `HoldGesturesEnabled`, `PointerSpeed` and `AdaptivePrecision`) locally in `%LOCALAPPDATA%\LiftClick\settings.json`.
+- LiftClick stores only your app preferences (`ReleaseToClickEnabled`, `HoldGesturesEnabled`, `HoldArmMs`, `HoldCancelMs`, `DragGraceMs`, `PointerSpeed` and `AdaptivePrecision`) locally in `%LOCALAPPDATA%\LiftClick\settings.json`.
 - You can remove them at any time by deleting that file or uninstalling LiftClick.
 
 ## Contact

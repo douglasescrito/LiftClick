@@ -33,6 +33,35 @@ public readonly record struct ClickDecision(
     public static ClickDecision FinishDrag() => new(LiftActionKind.EndDrag);
 }
 
+public readonly record struct HoldTiming(
+    long ArmMs = LiftClickSettings.DefaultHoldArmMs,
+    long CancelMs = LiftClickSettings.DefaultHoldCancelMs,
+    long DragGraceMs = LiftClickSettings.DefaultDragGraceMs)
+{
+    public static HoldTiming Default => new(
+        LiftClickSettings.DefaultHoldArmMs,
+        LiftClickSettings.DefaultHoldCancelMs,
+        LiftClickSettings.DefaultDragGraceMs);
+
+    public static HoldTiming FromSettings(LiftClickSettings? settings) =>
+        settings is null
+            ? Default
+            : new HoldTiming(settings.HoldArmMs, settings.HoldCancelMs, settings.DragGraceMs).Normalized();
+
+    public HoldTiming Normalized()
+    {
+        long arm = Math.Clamp(ArmMs, LiftClickSettings.MinHoldArmMs, LiftClickSettings.MaxHoldArmMs);
+        long cancel = Math.Clamp(CancelMs, LiftClickSettings.MinHoldCancelMs, LiftClickSettings.MaxHoldCancelMs);
+        if (cancel < arm + LiftClickSettings.MinHoldWindowGapMs)
+            cancel = Math.Min(LiftClickSettings.MaxHoldCancelMs, arm + LiftClickSettings.MinHoldWindowGapMs);
+        long grace = Math.Clamp(DragGraceMs, LiftClickSettings.MinDragGraceMs, LiftClickSettings.MaxDragGraceMs);
+        return new HoldTiming(arm, cancel, grace);
+    }
+
+    public long EffectiveArmMs(bool isResizeCursor) =>
+        isResizeCursor ? Math.Min(LiftClickEngine.ResizeHoldArmMs, ArmMs) : ArmMs;
+}
+
 /// <summary>
 /// Unified 1-finger Release-to-Click engine (0 ms simple click + pause-with-windows):
 /// - Touch &amp; lift quickly (&lt; 320 ms still) -> instant Single Click (0 ms) at the live pointer.
@@ -100,8 +129,9 @@ public sealed class LiftClickEngine
     /// Periodic timer tick (~16 ms) while a finger is down or in drag grace.
     /// Ensures pause windows arm/expire even when the touchpad stops emitting stationary HID frames.
     /// </summary>
-    public ClickDecision Tick(long nowMs, Drawing.Point cursorPos, bool holdGesturesEnabled, bool isResizeCursor = false)
+    public ClickDecision Tick(long nowMs, Drawing.Point cursorPos, bool holdGesturesEnabled, bool isResizeCursor = false, HoldTiming? timing = null)
     {
+        var t = (timing ?? HoldTiming.Default).Normalized();
         if (_dragGraceActive)
         {
             if (nowMs >= _dragGraceUntilMs)
@@ -135,7 +165,7 @@ public sealed class LiftClickEngine
             return ClickDecision.None;
         }
 
-        return EvaluateHoldState(nowMs, cursorPos, isResizeCursor);
+        return EvaluateHoldState(nowMs, cursorPos, isResizeCursor, t);
     }
 
     public ClickDecision ProcessFrame(
@@ -145,8 +175,10 @@ public sealed class LiftClickEngine
         bool physicalButtonDown,
         Drawing.Point cursorPos,
         bool holdGesturesEnabled = true,
-        bool isResizeCursor = false)
+        bool isResizeCursor = false,
+        HoldTiming? timing = null)
     {
+        var t = (timing ?? HoldTiming.Default).Normalized();
         if (physicalButtonDown)
         {
             _lastButtonMs = nowMs;
@@ -215,11 +247,11 @@ public sealed class LiftClickEngine
             _isDragging = false;
 
             double liftSpeed = ComputeRecentSpeed(nowMs, 55);
-            if (liftSpeed > DragClutchSpeedPxPerMs)
+            if (t.DragGraceMs > 0 && liftSpeed > DragClutchSpeedPxPerMs)
             {
                 // Lifted while moving quickly -> keep dragging briefly so user can clutch across screen
                 _dragGraceActive = true;
-                _dragGraceUntilMs = nowMs + DragGraceMs;
+                _dragGraceUntilMs = nowMs + t.DragGraceMs;
                 VisualState = HoldVisualState.DragGrace;
                 return ClickDecision.None;
             }
@@ -269,7 +301,7 @@ public sealed class LiftClickEngine
                 return ClickDecision.None;
             }
 
-            return EvaluateHoldState(nowMs, cursorPos, isResizeCursor);
+            return EvaluateHoldState(nowMs, cursorPos, isResizeCursor, t);
         }
 
         // === ALL FINGERS LIFTED ===
@@ -285,8 +317,8 @@ public sealed class LiftClickEngine
         if (holdGesturesEnabled && !_multiFinger && !_physicalButton && _hadConfidentFinger)
         {
             long stillMsAtLift = Math.Max(0, nowMs - _stillSinceMs);
-            long armMs = isResizeCursor ? ResizeHoldArmMs : HoldArmMs;
-            if (stillMsAtLift > HoldCancelMs)
+            long armMs = t.EffectiveArmMs(isResizeCursor);
+            if (stillMsAtLift > t.CancelMs)
             {
                 _holdRested = true;
                 _holdArmed = false;
@@ -338,10 +370,10 @@ public sealed class LiftClickEngine
         return ClickDecision.Single(cursorPos.X, cursorPos.Y);
     }
 
-    private ClickDecision EvaluateHoldState(long nowMs, Drawing.Point cursorPos, bool isResizeCursor)
+    private ClickDecision EvaluateHoldState(long nowMs, Drawing.Point cursorPos, bool isResizeCursor, HoldTiming t)
     {
         double distFromAnchor = Distance(_stillAnchor, cursorPos);
-        long armMs = isResizeCursor ? ResizeHoldArmMs : HoldArmMs;
+        long armMs = t.EffectiveArmMs(isResizeCursor);
 
         if (distFromAnchor > StillRadiusPx)
         {
@@ -359,7 +391,7 @@ public sealed class LiftClickEngine
                 return ClickDecision.BeginDrag(_stillAnchor.X, _stillAnchor.Y);
             }
 
-            // Otherwise (normal gliding, OR moving away after resting > 950 ms): reset cleanly to gliding
+            // Otherwise (normal gliding, OR moving away after resting > CancelMs): reset cleanly to gliding
             _stillAnchor = cursorPos;
             _stillSinceMs = nowMs;
             _holdArmed = false;
@@ -369,7 +401,7 @@ public sealed class LiftClickEngine
         }
 
         long stillMs = Math.Max(0, nowMs - _stillSinceMs);
-        if (stillMs > HoldCancelMs)
+        if (stillMs > t.CancelMs)
         {
             _holdArmed = false;
             _holdRested = true;

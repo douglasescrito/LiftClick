@@ -5,7 +5,7 @@ $staging = Join-Path $PSScriptRoot "staging"
 $outDir = Join-Path $PSScriptRoot "out"
 $assetsSrc = Join-Path $PSScriptRoot "Assets"
 $manifestSrc = Join-Path $PSScriptRoot "AppxManifest.xml"
-$msixPath = Join-Path $outDir "LiftClick_1.3.0.0_x64.msix"
+$msixPath = Join-Path $outDir "LiftClick_1.4.0.0_x64.msix"
 $makeAppx = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe"
 
 if (-not (Test-Path $makeAppx)) {
